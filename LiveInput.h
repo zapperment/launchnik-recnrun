@@ -1,0 +1,76 @@
+#pragma once
+
+#include "PolyCV.h"
+
+// Vocabulary follows CONTEXT.md: live inputs, controllers.
+//
+// Reads the three live inputs once a batch and tells what arrived: notes,
+// from Poly CV (Blamsoft's PolyCV.h, any channel) or from ordinary
+// monophonic gate and note CV, and controllers, from the control output of
+// Launchnik, which extends Poly CV with controller pairs (see Launchnik's ADR
+// 0014). Knows nothing of the host but its types, so that it can be tested on
+// the command line.
+class CLiveInput {
+public:
+	struct TNote {
+		unsigned char fNoteNumber;
+		// 1..127 starts the note, 0 ends it.
+		unsigned char fVelocity;
+	};
+	struct TControllerChange {
+		// As numbered in CControllers.
+		int fController;
+		// Pitch bend 0..16383, a switch 0 or 127, the others 0..127.
+		int fValue;
+	};
+
+	// Controller numbers on Launchnik's control output.
+	static const int kModWheelNumber = 1;
+	static const int kPitchBendMSBNumber = 14;
+	static const int kAftertouchNumber = 15;
+	static const int kPitchBendLSBNumber = 46;
+	static const int kNumberChannel = 0;
+	static const int kValueChannel = 1;
+
+	CLiveInput();
+
+	// One batch of the three inputs: whether each is connected, and its value.
+	void Receive(bool iGateConnected, float iGate, bool iNoteConnected, float iNote, bool iControlConnected, float iControl);
+
+	// What arrived in the last batch.
+	int NoteCount() const { return fNoteCount; }
+	const TNote& Note(int iIndex) const { return fNotes[iIndex]; }
+	int ControllerChangeCount() const { return fChangeCount; }
+	const TControllerChange& ControllerChange(int iIndex) const { return fChanges[iIndex]; }
+
+private:
+	void AddNote(int iNoteNumber, int iVelocity);
+	void AddChange(int iController, int iValue);
+	void ReleasePolyNotes();
+	void ReceivePoly(float iGate, float iNote);
+	void ReceiveMono(bool iGateConnected, float iGate, bool iNoteConnected, float iNote);
+	void ReceiveControl(bool iConnected, float iControl);
+	void ApplyController(int iNumber, int iValue);
+
+	PolyCV_receiver_t fPolyNotes;
+	PolyCV_receiver_t fPolyControl;
+	bool fPolyGateValid;
+	bool fPolyNoteValid;
+	bool fControlValid;
+	// Notes started through Poly CV and not yet ended.
+	bool fPolyHeld[128];
+	// The note sounding through monophonic CV, or -1.
+	int fMonoNote;
+	// The controller number and value last seen on the control input, and the
+	// least significant bits of pitch bend.
+	int fNumber;
+	int fValue;
+	int fPitchBendLSB;
+
+	static const int kMaxNotes = 256;
+	TNote fNotes[kMaxNotes];
+	int fNoteCount;
+	static const int kMaxChanges = 32;
+	TControllerChange fChanges[kMaxChanges];
+	int fChangeCount;
+};

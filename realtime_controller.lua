@@ -24,9 +24,16 @@ local notify = {
 	"/custom_properties/rec",
 }
 
--- The kept patterns: a change is a keep, an undo or a patch being loaded.
+-- The kept patterns and their controllers: a change is a keep, an undo or a
+-- patch being loaded.
 for pattern = 1, 8 do
 	table.insert(notify, "/custom_properties/pattern_" .. pattern)
+	table.insert(notify, "/custom_properties/controllers_" .. pattern)
+end
+-- Controls and switches through Remote.
+for index = 1, 8 do
+	table.insert(notify, "/custom_properties/control_" .. index)
+	table.insert(notify, "/custom_properties/switch_" .. index)
 end
 
 rt_input_setup = {

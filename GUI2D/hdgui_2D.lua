@@ -2,7 +2,8 @@ format_version = "2.0"
 
 -- The values a click area needs to keep what has been recorded, after its
 -- own (see display.lua): unkept, the realtime strings showing the patterns,
--- the kept patterns.
+-- the kept patterns, the realtime strings showing the patterns' controllers,
+-- the kept controllers.
 local function with_keep_values(own)
 	local values = {}
 	for _, value in ipairs(own) do
@@ -16,6 +17,14 @@ local function with_keep_values(own)
 	end
 	for pattern = 1, 8 do
 		table.insert(values, "/custom_properties/pattern_" .. pattern)
+	end
+	for pattern = 1, 8 do
+		for part = 1, 2 do
+			table.insert(values, "/custom_properties/controllers_" .. pattern .. "_part_" .. part)
+		end
+	end
+	for pattern = 1, 8 do
+		table.insert(values, "/custom_properties/controllers_" .. pattern)
 	end
 	return values
 end
@@ -83,16 +92,56 @@ for pattern = 1, 8 do
 	})
 end
 
+-- An invisible strip that stands for the controls and switches, since the
+-- host wants a widget on the front panel for every Remote item.
+local remote_values = {}
+for index = 1, 8 do
+	table.insert(remote_values, "/custom_properties/control_" .. index)
+end
+for index = 1, 8 do
+	table.insert(remote_values, "/custom_properties/switch_" .. index)
+end
+table.insert(front_widgets, jbox.custom_display{
+	graphics = { node = "RemoteItems" },
+	background = "transparent",
+	display_width_pixels = 160,
+	display_height_pixels = 10,
+	draw_function = "Transparent_Draw",
+	values = remote_values,
+})
+
 front = jbox.panel{
 	graphics = { node = "Bg" },
 	widgets = front_widgets,
 }
 
+local back_widgets = {
+	jbox.device_name{
+		graphics = { node = "DeviceName" },
+	},
+}
+for _, kind in ipairs({ "gate", "note", "control" }) do
+	table.insert(back_widgets, jbox.cv_input_socket{
+		graphics = { node = "live_" .. kind },
+		socket = "/cv_inputs/live_" .. kind,
+	})
+end
+for _, name in ipairs({ "pitch_bend", "mod_wheel", "channel_aftertouch" }) do
+	table.insert(back_widgets, jbox.cv_output_socket{
+		graphics = { node = name },
+		socket = "/cv_outputs/" .. name,
+	})
+end
+for _, kind in ipairs({ "control", "switch" }) do
+	for index = 1, 8 do
+		table.insert(back_widgets, jbox.cv_output_socket{
+			graphics = { node = kind .. "_" .. index },
+			socket = "/cv_outputs/" .. kind .. "_" .. index,
+		})
+	end
+end
+
 back = jbox.panel{
 	graphics = { node = "Bg" },
-	widgets = {
-		jbox.device_name{
-			graphics = { node = "DeviceName" },
-		},
-	},
+	widgets = back_widgets,
 }
