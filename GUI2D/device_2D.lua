@@ -72,6 +72,13 @@ front = {
 	},
 }
 
+-- An invisible strip at the foot of the panel for the Remote items of the
+-- controls and switches (see hdgui_2D.lua).
+front.RemoteItems = {
+	offset = { 1000, 2055 },
+	{ size = { 160, 10 } },
+}
+
 for pattern = 1, 8 do
 	front["PatternClick" .. pattern] = {
 		offset = { PATTERN_LEFT + 10 + (pattern - 1) * PATTERN_PITCH, PATTERN_TOP + 10 },
@@ -87,12 +94,34 @@ back = {
 		offset = { 1685, 1982 },
 		{ path = "Tape_Horizontal_1frames" },
 	},
-	NameLabel = {
-		offset = { 355, 1993 },
-		{ path = "Label_RecNRun_Player_1frame" },
-	},
-	MadeWithLoveLabel = {
-		offset = { 2713, 1993 },
-		{ path = "Label_Made_With_Love_1frame" },
-	},
 }
+
+-- The live inputs, gate, note and control from the top, and the controller
+-- outputs below them: pitch bend, mod wheel and channel aftertouch, then the
+-- controls and then the switches, 250 pixels apart across and 200 down.
+local LIVE_LEFT = 1208
+local LIVE_TOP = 561
+local OUTPUT_LEFT = 828
+local OUTPUT_TOP = 1291
+local OUTPUT_PITCH = 250
+local ROW_PITCH = 200
+for index, kind in ipairs({ "gate", "note", "control" }) do
+	back["live_" .. kind] = {
+		offset = { LIVE_LEFT, LIVE_TOP + ROW_PITCH * (index - 1) },
+		{ path = "SharedCVJack", frames = 3 },
+	}
+end
+for index, name in ipairs({ "pitch_bend", "mod_wheel", "channel_aftertouch" }) do
+	back[name] = {
+		offset = { OUTPUT_LEFT + OUTPUT_PITCH * (index - 1), OUTPUT_TOP },
+		{ path = "SharedCVJack", frames = 3 },
+	}
+end
+for row, kind in ipairs({ "control", "switch" }) do
+	for index = 1, 8 do
+		back[kind .. "_" .. index] = {
+			offset = { OUTPUT_LEFT + OUTPUT_PITCH * (index - 1), OUTPUT_TOP + ROW_PITCH * row },
+			{ path = "SharedCVJack", frames = 3 },
+		}
+	end
+end

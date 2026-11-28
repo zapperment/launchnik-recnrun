@@ -4,3 +4,4 @@ GUI/
 Intermediate-llvm/
 Output/
 *.plist
+tests/build/

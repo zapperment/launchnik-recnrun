@@ -5,15 +5,27 @@ A Player rack extension for Reason that records notes into **patterns** and play
 ## Language
 
 **Pattern**:
-One of eight note sequences held in the device, each four bars long in Reason's current time signature. These are Reason's own player patterns, so they can also be chosen from a pattern lane in the sequencer. When Reason's play position jumps, the pattern carries on from the matching place. Its bars count from the start of the pattern clip in a pattern lane, or from bar 1 of the song when a pattern button chose it. Holds about 1,000 notes, each with its exact position, note number, velocity and length; nothing is quantised. Pitch bend, aftertouch and controllers cannot be recorded, as a player can only send notes.
+One of eight note sequences held in the device, each four bars long in Reason's current time signature. These are Reason's own player patterns, so they can also be chosen from a pattern lane in the sequencer. When Reason's play position jumps, the pattern carries on from the matching place. Its bars count from the start of the pattern clip in a pattern lane, or from bar 1 of the song when a pattern button chose it. Holds about 1,000 notes, each with its exact position, note number, velocity and length; nothing is quantised. It also holds the **controllers** played into it, in demisemiquaver steps, which it plays back through the **controller outputs**, not to the instrument, as a player can only send notes. A step keeps the average of a pitch bend, mod wheel, aftertouch or control, and a switch as on if it was on at any moment during the step. A controller never moved in a pattern takes no room, and however much is played, a pattern never runs out of room for controllers.
 _Avoid_: Clip (that is Launchnik's word for what a launch button holds), slot
 
 **Selected pattern**:
 The **pattern** that **REC** records into and **RUN** plays, chosen with the pattern buttons 1 to 8 or by a pattern lane. At most one pattern is selected at a time; none is while a pattern lane has no pattern clip at the play position. A new device has pattern 1 selected. Reason decides how it is saved.
 
 **REC**:
-Records the notes the device receives into the **selected pattern** while the device is **running**, on top of the notes already in it (overdub). A played note wins over the same note of the pattern, which is ended first. A note still held at the end of the pattern's fourth bar is cut off there; one still held when recording ends, or when another pattern is selected, ends at that moment, and recording carries on in the newly selected pattern. Without a selected pattern nothing is recorded, and REC stays lit. Notes beyond a full pattern are played but not recorded. What is recorded lasts only until the device is removed or the song is closed, unless it is **kept**. At first the notes come from a MIDI controller assigned to the device; later they will also come from Launchnik, which passes on the notes of the controller assigned to it. Inactive while the device is off or bypassed: it ignores clicks, and keeps whether it was on for when the device is switched on again, whatever the transport did meanwhile. Never saved, so a song never opens while recording.
+Records the notes and **controllers** the device receives into the **selected pattern** while the device is **running**, on top of the notes already in it (overdub). A played note wins over the same note of the pattern, which is ended first. A **controller** is replaced only in the steps in which it was moved while recording; the others keep what they hold. Nothing removes a recorded controller yet. A note still held at the end of the pattern's fourth bar is cut off there; one still held when recording ends, or when another pattern is selected, ends at that moment, and recording carries on in the newly selected pattern. Without a selected pattern nothing is recorded, and REC stays lit. Notes beyond a full pattern are played but not recorded. What is recorded lasts only until the device is removed or the song is closed, unless it is **kept**. The notes come from a MIDI keyboard assigned to the device, or through the **live inputs**, from Launchnik, which passes on the keyboard assigned to it. Inactive while the device is off or bypassed: it ignores clicks, and keeps whether it was on for when the device is switched on again, whatever the transport did meanwhile. Never saved, so a song never opens while recording.
 _Avoid_: Arm, record mode
+
+**Live inputs**:
+The three jacks on the back panel, gate, note and control, that receive what Launchnik's live outputs pass on: notes and **controllers**, in Poly CV, so that one cable carries all notes held at once. The gate and note inputs also take ordinary monophonic gate and note CV, such as a Matrix's. Whatever arrives is passed on at once, always: notes to the instrument, also while the device is off, not **running** or not recording, and controllers to the **controller outputs**. Notes from the live inputs and from a keyboard assigned to the device are treated alike.
+_Avoid_: Live CV In (that is only the caption), Poly inputs
+
+**Controllers**:
+Pitch bend, mod wheel, channel aftertouch, Control 1 to Control 8 and Switch 1 to Switch 8, as Launchnik's control output passes them on. Controls and switches can also come from a keyboard assigned to the device itself, through Remote.
+_Avoid_: CC, performance controllers
+
+**Controller outputs**:
+The jacks on the back panel, one for each **controller**, captioned Control CV Out, that emit as monophonic CV what arrives on the **live inputs** or is played back from the **selected pattern**. Played back, a controller glides in a straight line from step to step, and a switch jumps. Moving a controller on the live inputs takes its output over from the pattern until the pattern next starts from its beginning; the other outputs go on playing back. This is the only way the device passes controllers on: they reach an instrument through cables from these outputs.
+_Avoid_: CV outs, control outputs (Launchnik's control output is a live output)
 
 **Running**:
 Said of the device while it plays the **selected pattern**. It starts and stops with Reason's transport, every time, and **RUN** starts or pauses it on its own. It is not saved: a song always opens with the device not running. While the device is off or bypassed it is not running and ignores **RUN**.
@@ -36,4 +48,4 @@ The device settings saved in a `.repatch` file and loaded with the patch browser
 
 ## Relationships
 
-- **Launchnik** will select the **selected pattern** and switch **REC**, and pass on notes to be recorded, through CV.
+- **Launchnik** will select the **selected pattern** and switch **REC** through CV, and passes on notes and **controllers** to be recorded through the **live inputs**.

@@ -1,3 +1,5 @@
+#include <cstring>
+
 #include "RecNRun.h"
 #include "Tags.h"
 
@@ -10,9 +12,9 @@ const int kBarsPerPattern = 4;
 // jump (a semiquaver, as in Launchnik).
 const TJBox_Float64 kJumpTolerance = 3840.0;
 
-// Writes "pattern_<n>_part_<k>" (n and k from 1) to oName.
-void MakePartName(int iPattern, int iPart, char oName[]) {
-	const char prefix[] = "pattern_";
+// Writes "<prefix><n>_part_<k>" (n and k from 1) to oName.
+void MakePartName(const char iPrefix[], int iPattern, int iPart, char oName[]) {
+	const char* prefix = iPrefix;
 	const char middle[] = "_part_";
 	int at = 0;
 	for (int i = 0; prefix[i] != 0; ++i) {
@@ -25,6 +27,20 @@ void MakePartName(int iPattern, int iPart, char oName[]) {
 	oName[at++] = static_cast<char>('0' + iPart);
 	oName[at] = 0;
 }
+
+// The live inputs: gate, note, control.
+const char* const kLiveInputPaths[3] = {
+	"/cv_inputs/live_gate", "/cv_inputs/live_note", "/cv_inputs/live_control",
+};
+
+// The controller outputs, in the order of CControllers::EController.
+const char* const kControllerOutputPaths[CControllers::kControllerCount] = {
+	"/cv_outputs/pitch_bend", "/cv_outputs/mod_wheel", "/cv_outputs/channel_aftertouch",
+	"/cv_outputs/control_1", "/cv_outputs/control_2", "/cv_outputs/control_3", "/cv_outputs/control_4",
+	"/cv_outputs/control_5", "/cv_outputs/control_6", "/cv_outputs/control_7", "/cv_outputs/control_8",
+	"/cv_outputs/switch_1", "/cv_outputs/switch_2", "/cv_outputs/switch_3", "/cv_outputs/switch_4",
+	"/cv_outputs/switch_5", "/cv_outputs/switch_6", "/cv_outputs/switch_7", "/cv_outputs/switch_8",
+};
 
 int ClampFrame(TJBox_Float64 iFrame) {
 	if (iFrame < 0.0) {
@@ -49,15 +65,31 @@ CRecNRun::CRecNRun(TJBox_Float64 iSampleRate) : fSampleRate(iSampleRate) {
 		fPatternObjects[pattern] = JBox_GetMotherboardObjectRef(path);
 		for (int part = 0; part < kPartCount; ++part) {
 			char name[32];
-			MakePartName(pattern + 1, part + 1, name);
+			MakePartName("pattern_", pattern + 1, part + 1, name);
 			fPartProperties[pattern][part] = JBox_MakePropertyRef(fCustomProperties, name);
 		}
+		for (int part = 0; part < kControllerPartCount; ++part) {
+			char name[32];
+			MakePartName("controllers_", pattern + 1, part + 1, name);
+			fControllerPartProperties[pattern][part] = JBox_MakePropertyRef(fCustomProperties, name);
+		}
+	}
+	for (int input = 0; input < 3; ++input) {
+		fLiveInputs[input] = JBox_GetMotherboardObjectRef(kLiveInputPaths[input]);
+	}
+	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
+		fControllerOutputs[controller] = JBox_GetMotherboardObjectRef(kControllerOutputPaths[controller]);
+		// Not a value any output can have, so the first batch writes them.
+		fWrittenControllerOutputs[controller] = -2.0;
 	}
 	// 30 ms, to stay clear of the host's 25.
 	fBatchesBetweenWrites = static_cast<int>(0.03 * fSampleRate / kBatchFrames) + 1;
 	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
 		for (int part = 0; part < kPartCount; ++part) {
 			fBatchesSinceWrite[pattern][part] = fBatchesBetweenWrites;
+		}
+		for (int part = 0; part < kControllerPartCount; ++part) {
+			fBatchesSinceControllerWrite[pattern][part] = fBatchesBetweenWrites;
 		}
 	}
 }
@@ -83,12 +115,120 @@ void CRecNRun::RenderBatch(const TJBox_PropertyDiff iPropertyDiffs[], TJBox_UInt
 			HandleDiff(iPropertyDiffs[i]);
 		}
 	}
+	ReceiveLiveInputs();
 	Render();
 	FlushOutput();
 	PublishPatterns();
+	UpdateControllerTexts();
+	PublishControllers();
 	UpdateUnkept();
 	UpdatePatternLengths();
 	UpdateLights();
+	WriteControllerOutputs();
+}
+
+// Notes on the live inputs join those of a keyboard, at the start of the
+// batch; controllers go to CControllers.
+void CRecNRun::ReceiveLiveInputs() {
+	bool connected[3];
+	float values[3];
+	for (int input = 0; input < 3; ++input) {
+		connected[input] = JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fLiveInputs[input], kJBox_CVInputConnected));
+		values[input] = static_cast<float>(JBox_LoadMOMPropertyAsNumber(fLiveInputs[input], kJBox_CVInputValue));
+	}
+	fLiveInput.Receive(connected[0], values[0], connected[1], values[1], connected[2], values[2]);
+	for (int i = 0; i < fLiveInput.NoteCount() && fIncomingCount < kMaxIncoming; ++i) {
+		TJBox_NoteEvent& event = fIncoming[fIncomingCount++];
+		event.fNoteNumber = fLiveInput.Note(i).fNoteNumber;
+		event.fVelocity = fLiveInput.Note(i).fVelocity;
+		event.fAtFrameIndex = 0;
+	}
+	for (int i = 0; i < fLiveInput.ControllerChangeCount(); ++i) {
+		fControllers.SetLive(fLiveInput.ControllerChange(i).fController, fLiveInput.ControllerChange(i).fValue);
+	}
+}
+
+void CRecNRun::WriteControllerOutputs() {
+	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
+		const double value = fControllers.GetOutput(controller);
+		if (value != fWrittenControllerOutputs[controller]) {
+			fWrittenControllerOutputs[controller] = value;
+			JBox_StoreMOMPropertyAsNumber(fControllerOutputs[controller], kJBox_CVOutputValue, value);
+		}
+	}
+}
+
+// A pattern whose controllers changed is shown again.
+void CRecNRun::UpdateControllerTexts() {
+	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
+		if (!fControllers.TakeChanged(pattern)) {
+			continue;
+		}
+		fControllerTextLength[pattern] = fControllers.Encode(pattern, fControllerText[pattern]);
+		for (int part = 0; part < kControllerPartCount; ++part) {
+			fControllerPartDirty[pattern][part] = true;
+		}
+	}
+}
+
+void CRecNRun::PublishControllers() {
+	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
+		for (int part = 0; part < kControllerPartCount; ++part) {
+			if (fBatchesSinceControllerWrite[pattern][part] < fBatchesBetweenWrites) {
+				++fBatchesSinceControllerWrite[pattern][part];
+			}
+			if (!fControllerPartDirty[pattern][part] || fBatchesSinceControllerWrite[pattern][part] < fBatchesBetweenWrites) {
+				continue;
+			}
+			const int start = part * kPartSize;
+			int size = fControllerTextLength[pattern] - start;
+			if (size < 0) {
+				size = 0;
+			}
+			if (size > kPartSize) {
+				size = kPartSize;
+			}
+			const char* text = fControllerText[pattern] + (size > 0 ? start : 0);
+			JBox_SetRTStringData(fControllerPartProperties[pattern][part], static_cast<TJBox_SizeT>(size), reinterpret_cast<const TJBox_UInt8*>(text));
+			std::memcpy(fShownControllerPart[pattern][part], text, static_cast<size_t>(size));
+			fShownControllerPartLength[pattern][part] = size;
+			fControllerPartDirty[pattern][part] = false;
+			fBatchesSinceControllerWrite[pattern][part] = 0;
+		}
+	}
+}
+
+// A keep copies what the parts show, which may lag a little behind what is
+// held here; anything else is an undo or a patch, which replaces what is held.
+void CRecNRun::LoadKeptControllers(int iPattern, TJBox_Value iValue) {
+	int length = static_cast<int>(JBox_GetStringLength(iValue));
+	if (length > CControllers::kMaxTextLength) {
+		length = CControllers::kMaxTextLength;
+	}
+	JBox_GetSubstring(iValue, 0, static_cast<TJBox_SizeT>(length), fControllerScratch);
+	char* kept = fKeptControllerText[iPattern];
+
+	if (fLoaded) {
+		bool isShown = true;
+		int at = 0;
+		for (int part = 0; part < kControllerPartCount && isShown; ++part) {
+			const int size = fShownControllerPartLength[iPattern][part];
+			isShown = at + size <= length && std::memcmp(fControllerScratch + at, fShownControllerPart[iPattern][part], static_cast<size_t>(size)) == 0;
+			at += size;
+		}
+		isShown = isShown && at == length;
+		const bool isHeld = length == fControllerTextLength[iPattern] && std::memcmp(fControllerScratch, fControllerText[iPattern], static_cast<size_t>(length)) == 0;
+		if (isShown || isHeld) {
+			std::memcpy(kept, fControllerScratch, static_cast<size_t>(length));
+			fKeptControllerTextLength[iPattern] = length;
+			return;
+		}
+	}
+
+	fControllers.Load(iPattern, fControllerScratch, length);
+	UpdateControllerTexts();
+	std::memcpy(kept, fControllerText[iPattern], static_cast<size_t>(fControllerTextLength[iPattern]));
+	fKeptControllerTextLength[iPattern] = fControllerTextLength[iPattern];
 }
 
 void CRecNRun::LoadEverything() {
@@ -100,6 +240,7 @@ void CRecNRun::LoadEverything() {
 	fPatternIndex = static_cast<TJBox_Int32>(JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPatternIndex));
 	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
 		LoadKeptPattern(pattern, JBox_LoadMOMPropertyByTag(fCustomProperties, kFirstKeptPatternTag + pattern));
+		LoadKeptControllers(pattern, JBox_LoadMOMPropertyByTag(fCustomProperties, kFirstKeptControllersTag + pattern));
 	}
 }
 
@@ -132,6 +273,16 @@ void CRecNRun::HandleDiff(const TJBox_PropertyDiff& iDiff) {
 		}
 		else if (tag >= kFirstKeptPatternTag && tag < kFirstKeptPatternTag + kPatternCount) {
 			LoadKeptPattern(static_cast<int>(tag - kFirstKeptPatternTag), iDiff.fCurrentValue);
+		}
+		else if (tag >= kFirstKeptControllersTag && tag < kFirstKeptControllersTag + kPatternCount) {
+			LoadKeptControllers(static_cast<int>(tag - kFirstKeptControllersTag), iDiff.fCurrentValue);
+		}
+		// Controls and switches through Remote, like those on the live inputs.
+		else if (tag >= kFirstControlTag && tag < kFirstControlTag + CControllers::kControlCount) {
+			fControllers.SetLive(CControllers::kFirstControl + static_cast<int>(tag - kFirstControlTag), static_cast<int>(JBox_GetNumber(iDiff.fCurrentValue)));
+		}
+		else if (tag >= kFirstSwitchTag && tag < kFirstSwitchTag + CControllers::kSwitchCount) {
+			fControllers.SetLive(CControllers::kFirstSwitch + static_cast<int>(tag - kFirstSwitchTag), JBox_GetBoolean(iDiff.fCurrentValue) ? 127 : 0);
 		}
 		return;
 	}
@@ -252,6 +403,7 @@ void CRecNRun::Render() {
 	if (fRunning && pattern >= 0 && fLength > 0) {
 		PlayPattern(ticksPerFrame);
 	}
+	fControllers.Advance(fRunning, IsRecording(), pattern, PatternPosition(0.0), fLength, !carryOn);
 
 	fElapsed += batchTicks;
 	if (fRunning && !followingTransport) {
@@ -472,7 +624,9 @@ void CRecNRun::PublishPatterns() {
 void CRecNRun::UpdateUnkept() {
 	int bits = 0;
 	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
-		if (fKeptLength[pattern] != fPatterns[pattern].TextLength()) {
+		const bool controllersUnkept = fKeptControllerTextLength[pattern] != fControllerTextLength[pattern] ||
+			std::memcmp(fKeptControllerText[pattern], fControllerText[pattern], static_cast<size_t>(fControllerTextLength[pattern])) != 0;
+		if (fKeptLength[pattern] != fPatterns[pattern].TextLength() || controllersUnkept) {
 			bits |= 1 << pattern;
 		}
 	}

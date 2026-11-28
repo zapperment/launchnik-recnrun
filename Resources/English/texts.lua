@@ -24,4 +24,22 @@ texts = {
 	["text_pattern_6"] = "Pattern 6",
 	["text_pattern_7"] = "Pattern 7",
 	["text_pattern_8"] = "Pattern 8",
+	["text_live_gate_in"] = "Live Gate In",
+	["text_live_note_in"] = "Live Note In",
+	["text_live_control_in"] = "Live Control In",
+	["text_pitch_bend_out"] = "Pitch Bend Out",
+	["text_mod_wheel_out"] = "Mod Wheel Out",
+	["text_channel_aftertouch_out"] = "Channel AT Out",
 }
+
+for index = 1, 8 do
+	texts["text_controllers_" .. index] = "Pattern " .. index .. " Controllers"
+	texts["text_control_" .. index] = "Control " .. index
+	texts["text_control_" .. index .. "_short"] = "Ctrl " .. index
+	texts["text_control_" .. index .. "_shortest"] = "C" .. index
+	texts["text_control_" .. index .. "_out"] = "Control " .. index .. " Out"
+	texts["text_switch_" .. index] = "Switch " .. index
+	texts["text_switch_" .. index .. "_short"] = "Swtch " .. index
+	texts["text_switch_" .. index .. "_shortest"] = "S" .. index
+	texts["text_switch_" .. index .. "_out"] = "Switch " .. index .. " Out"
+end

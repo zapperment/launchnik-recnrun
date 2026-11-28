@@ -1,0 +1,222 @@
+// Command-line tests for reading the live inputs. Run with tests/run.sh.
+//
+// Poly CV is sent with Blamsoft's reference sender, the way Launchnik sends
+// it: notes on channel 0, controllers as pairs of a number and a value on the
+// control input (see Launchnik's ADR 0014).
+
+#include "../Controllers.h"
+#include "../LiveInput.h"
+
+#include "Check.h"
+
+namespace {
+
+// Launchnik's three live outputs, one batch at a time.
+class CSender {
+	public: void Note(int iNoteNumber, int iVelocity) {
+		fNotes.push_event(0, static_cast<TJBox_UInt8>(iNoteNumber), static_cast<TJBox_UInt8>(iVelocity));
+	}
+	public: void Controller(int iNumber, int iValue) {
+		fControl.push_note_event(CLiveInput::kNumberChannel, static_cast<TJBox_UInt8>(iNumber));
+		fControl.push_note_event(CLiveInput::kValueChannel, static_cast<TJBox_UInt8>(iValue));
+	}
+	// Sends one batch into iInput.
+	public: void Send(CLiveInput& ioInput) {
+		const float note = fNotes.pop_polynote_value();
+		const float gate = fNotes.pop_polygate_value();
+		const float control = fControl.pop_polynote_value();
+		ioInput.Receive(true, gate, true, note, true, control);
+	}
+	private: PolyCV_sender_t fNotes;
+	private: PolyCV_sender_t fControl;
+};
+
+// What arrived over some batches, note by note and controller by controller.
+struct TReceived {
+	int fVelocities[128];
+	int fNoteEvents;
+	int fControllers[CControllers::kControllerCount];
+
+	TReceived() : fNoteEvents(0) {
+		for (int& velocity : fVelocities) {
+			velocity = 0;
+		}
+		for (int& value : fControllers) {
+			value = -1;
+		}
+	}
+
+	void Take(const CLiveInput& iInput) {
+		for (int i = 0; i < iInput.NoteCount(); ++i) {
+			fVelocities[iInput.Note(i).fNoteNumber] = iInput.Note(i).fVelocity;
+			++fNoteEvents;
+		}
+		for (int i = 0; i < iInput.ControllerChangeCount(); ++i) {
+			fControllers[iInput.ControllerChange(i).fController] = iInput.ControllerChange(i).fValue;
+		}
+	}
+};
+
+void Run(CSender& ioSender, CLiveInput& ioInput, TReceived& ioReceived, int iBatches) {
+	for (int i = 0; i < iBatches; ++i) {
+		ioSender.Send(ioInput);
+		ioReceived.Take(ioInput);
+	}
+}
+
+// Until the handshakes are through.
+void Connect(CSender& ioSender, CLiveInput& ioInput, TReceived& ioReceived) {
+	Run(ioSender, ioInput, ioReceived, 10);
+}
+
+void TestNothingArrivesWithoutCables() {
+	CLiveInput input;
+	input.Receive(false, 0.0f, false, 0.0f, false, 0.0f);
+	CHECK(input.NoteCount() == 0);
+	CHECK(input.ControllerChangeCount() == 0);
+}
+
+void TestPolyNotesArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	sender.Note(60, 100);
+	sender.Note(64, 90);
+	sender.Note(67, 80);
+	Run(sender, input, received, 3);
+	CHECK(received.fVelocities[60] == 100);
+	CHECK(received.fVelocities[64] == 90);
+	CHECK(received.fVelocities[67] == 80);
+	sender.Note(64, 0);
+	Run(sender, input, received, 2);
+	CHECK(received.fVelocities[60] == 100);
+	CHECK(received.fVelocities[64] == 0);
+	CHECK(received.fNoteEvents == 4);
+}
+
+void TestNoNotesArriveBeforeTheHandshake() {
+	PolyCV_sender_t sender;
+	sender.push_event(0, 60, 100);
+	CLiveInput input;
+	input.Receive(true, sender.pop_polygate_value(), true, sender.pop_polynote_value(), false, 0.0f);
+	CHECK(input.NoteCount() == 0);
+}
+
+void TestUnpluggingEndsThePolyNotes() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	sender.Note(60, 100);
+	sender.Note(62, 100);
+	Run(sender, input, received, 2);
+	input.Receive(false, 0.0f, true, -0.5f, false, 0.0f);
+	received.Take(input);
+	CHECK(received.fVelocities[60] == 0);
+	CHECK(received.fVelocities[62] == 0);
+	CHECK(received.fNoteEvents == 4);
+}
+
+void TestMonoGateAndNoteSoundOneNote() {
+	CLiveInput input;
+	TReceived received;
+	input.Receive(true, 0.0f, true, 60 / 127.0f, false, 0.0f);
+	received.Take(input);
+	CHECK(received.fNoteEvents == 0);
+	input.Receive(true, 100 / 127.0f, true, 60 / 127.0f, false, 0.0f);
+	received.Take(input);
+	CHECK(received.fVelocities[60] == 100);
+	// The same note goes on sounding.
+	input.Receive(true, 100 / 127.0f, true, 60 / 127.0f, false, 0.0f);
+	received.Take(input);
+	CHECK(received.fNoteEvents == 1);
+	// A new note while the gate is open ends the one before.
+	input.Receive(true, 100 / 127.0f, true, 64 / 127.0f, false, 0.0f);
+	received.Take(input);
+	CHECK(received.fVelocities[60] == 0);
+	CHECK(received.fVelocities[64] == 100);
+	input.Receive(true, 0.0f, true, 64 / 127.0f, false, 0.0f);
+	received.Take(input);
+	CHECK(received.fVelocities[64] == 0);
+	CHECK(received.fNoteEvents == 4);
+}
+
+void TestAMonoGateWithoutANoteSoundsMiddleC() {
+	CLiveInput input;
+	input.Receive(true, 1.0f, false, 0.0f, false, 0.0f);
+	CHECK(input.NoteCount() == 1);
+	CHECK(input.Note(0).fNoteNumber == 60);
+	CHECK(input.Note(0).fVelocity == 127);
+}
+
+void TestControllersArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	sender.Controller(CLiveInput::kModWheelNumber, 127);
+	sender.Controller(CLiveInput::kAftertouchNumber, 64);
+	sender.Controller(71, 10);
+	sender.Controller(92, 20);
+	sender.Controller(75, 127);
+	sender.Controller(96, 0);
+	Run(sender, input, received, 8);
+	CHECK(received.fControllers[CControllers::kModWheel] == 127);
+	CHECK(received.fControllers[CControllers::kAftertouch] == 64);
+	CHECK(received.fControllers[CControllers::kFirstControl] == 10);
+	CHECK(received.fControllers[CControllers::kFirstControl + 7] == 20);
+	CHECK(received.fControllers[CControllers::kFirstSwitch] == 127);
+	CHECK(received.fControllers[CControllers::kFirstSwitch + 7] == 0);
+	CHECK(received.fControllers[CControllers::kPitchBend] == -1);
+}
+
+void TestPitchBendArrivesInFourteenBits() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	sender.Controller(CLiveInput::kPitchBendLSBNumber, 1);
+	sender.Controller(CLiveInput::kPitchBendMSBNumber, 64);
+	Run(sender, input, received, 4);
+	CHECK(received.fControllers[CControllers::kPitchBend] == 8193);
+	sender.Controller(CLiveInput::kPitchBendLSBNumber, 127);
+	sender.Controller(CLiveInput::kPitchBendMSBNumber, 127);
+	Run(sender, input, received, 4);
+	CHECK(received.fControllers[CControllers::kPitchBend] == 16383);
+}
+
+void TestAControllerWithTheValueOfThePreviousOneArrives() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	sender.Controller(71, 50);
+	sender.Controller(72, 50);
+	Run(sender, input, received, 4);
+	CHECK(received.fControllers[CControllers::kFirstControl] == 50);
+	CHECK(received.fControllers[CControllers::kFirstControl + 1] == 50);
+}
+
+void TestOrdinaryCVOnTheControlInputIsIgnored() {
+	CLiveInput input;
+	input.Receive(false, 0.0f, false, 0.0f, true, 0.5f);
+	CHECK(input.ControllerChangeCount() == 0);
+}
+
+} // namespace
+
+int main() {
+	TestNothingArrivesWithoutCables();
+	TestPolyNotesArrive();
+	TestNoNotesArriveBeforeTheHandshake();
+	TestUnpluggingEndsThePolyNotes();
+	TestMonoGateAndNoteSoundOneNote();
+	TestAMonoGateWithoutANoteSoundsMiddleC();
+	TestControllersArrive();
+	TestPitchBendArrivesInFourteenBits();
+	TestAControllerWithTheValueOfThePreviousOneArrives();
+	TestOrdinaryCVOnTheControlInputIsIgnored();
+
+	return ReportChecks("LiveInput");
+}

@@ -2,6 +2,8 @@
 
 #include "Jukebox.h"
 #include "Pattern.h"
+#include "Controllers.h"
+#include "LiveInput.h"
 
 // Launchnik Rec'n'Run, a Player that records notes into eight patterns and
 // plays them back; vocabulary follows CONTEXT.md.
@@ -13,6 +15,15 @@
 // the start of what this pattern holds, at least as long as the last one, it
 // is a keep; otherwise it is an undo or a patch being loaded, and the pattern
 // is loaded from it, dropping whatever was not yet kept.
+//
+// Controllers are kept the same way, in strings of their own, but recording
+// replaces steps rather than adding at the end: a kept text that is what the
+// realtime code holds, or last showed, is a keep; any other is an undo or a
+// patch, and is loaded.
+//
+// Notes and controllers also arrive on the live inputs (CLiveInput); notes are
+// handled like those of a keyboard, controllers go to CControllers, which
+// drives the controller outputs.
 class CRecNRun {
 public:
 	explicit CRecNRun(TJBox_Float64 iSampleRate);
@@ -23,11 +34,17 @@ public:
 	// Parts of the realtime strings showing a pattern, of kPartSize characters.
 	static const int kPartCount = 5;
 	static const int kPartSize = 2048;
+	static const int kControllerPartCount = 2;
 
 private:
 	void LoadEverything();
 	void HandleDiff(const TJBox_PropertyDiff& iDiff);
 	void LoadKeptPattern(int iPattern, TJBox_Value iValue);
+	void LoadKeptControllers(int iPattern, TJBox_Value iValue);
+	void ReceiveLiveInputs();
+	void UpdateControllerTexts();
+	void PublishControllers();
+	void WriteControllerOutputs();
 	void Render();
 	void HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iTicksPerFrame);
 	void PlayPattern(TJBox_Float64 iTicksPerFrame);
@@ -54,6 +71,9 @@ private:
 	TJBox_ObjectRef fNoteStates;
 	TJBox_ObjectRef fPatternObjects[kPatternCount];
 	TJBox_PropertyRef fPartProperties[kPatternCount][kPartCount];
+	TJBox_PropertyRef fControllerPartProperties[kPatternCount][kControllerPartCount];
+	TJBox_ObjectRef fLiveInputs[3];
+	TJBox_ObjectRef fControllerOutputs[CControllers::kControllerCount];
 
 	const TJBox_Float64 fSampleRate;
 
@@ -113,6 +133,21 @@ private:
 	int fOutputCount = 0;
 
 	char fScratch[CPattern::kMaxTextLength + 1] = {};
+
+	// The controllers, what arrives on the live inputs, and the controllers'
+	// texts: as held here, as kept, and as last shown in each part.
+	CControllers fControllers;
+	CLiveInput fLiveInput;
+	char fControllerText[kPatternCount][CControllers::kMaxTextLength + 1] = {};
+	int fControllerTextLength[kPatternCount] = {};
+	char fKeptControllerText[kPatternCount][CControllers::kMaxTextLength + 1] = {};
+	int fKeptControllerTextLength[kPatternCount] = {};
+	char fShownControllerPart[kPatternCount][kControllerPartCount][kPartSize] = {};
+	int fShownControllerPartLength[kPatternCount][kControllerPartCount] = {};
+	bool fControllerPartDirty[kPatternCount][kControllerPartCount] = {};
+	int fBatchesSinceControllerWrite[kPatternCount][kControllerPartCount] = {};
+	char fControllerScratch[2 * kPartSize + 1] = {};
+	double fWrittenControllerOutputs[CControllers::kControllerCount] = {};
 
 	int fPatternLightFrame = -1;
 	int fRunLightFrame = -1;

@@ -10,12 +10,16 @@ end
 -- first, then the values for keeping, as hdgui_2D.lua builds them:
 --   unkept (bit n - 1 set while pattern n has notes not yet kept),
 --   the realtime strings pattern_<n>_part_<k>, pattern by pattern,
---   the kept patterns pattern_1 to pattern_8.
+--   the kept patterns pattern_1 to pattern_8,
+--   the realtime strings controllers_<n>_part_<k>, pattern by pattern,
+--   the kept controllers controllers_1 to controllers_8.
 local PATTERN_COUNT = 8
 local PART_COUNT = 5
+local CONTROLLER_PART_COUNT = 2
 
--- Adds to `changes` a copy of each pattern with notes not yet kept; `first`
--- is the index of unkept in props. Returns whether there is any.
+-- Adds to `changes` a copy of the notes and controllers of each pattern with
+-- some not yet kept; `first` is the index of unkept in props. Returns whether
+-- there is any. A copy of what is kept already changes nothing.
 local function keep(props, first, changes)
 	local bits = props[first]
 	local any = false
@@ -28,6 +32,12 @@ local function keep(props, first, changes)
 				text = text .. props[first + (pattern - 1) * PART_COUNT + part]
 			end
 			changes[first + PATTERN_COUNT * PART_COUNT + pattern] = text
+			local controllers_first = first + PATTERN_COUNT * (PART_COUNT + 1)
+			local controllers = ""
+			for part = 1, CONTROLLER_PART_COUNT do
+				controllers = controllers .. props[controllers_first + (pattern - 1) * CONTROLLER_PART_COUNT + part]
+			end
+			changes[controllers_first + PATTERN_COUNT * CONTROLLER_PART_COUNT + pattern] = controllers
 			any = true
 		end
 	end

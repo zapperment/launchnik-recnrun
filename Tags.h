@@ -12,6 +12,11 @@ const TJBox_Tag kRecLightFrameTag = 12;
 const TJBox_Tag kUnkeptTag = 13;
 // Kept pattern n (0 to 7) has tag kFirstKeptPatternTag + n.
 const TJBox_Tag kFirstKeptPatternTag = 21;
+// The kept controllers of pattern n (0 to 7) have tag kFirstKeptControllersTag + n.
+const TJBox_Tag kFirstKeptControllersTag = 31;
+// Control n and switch n (0 to 7) through Remote.
+const TJBox_Tag kFirstControlTag = 41;
+const TJBox_Tag kFirstSwitchTag = 51;
 
 // Frames of the RUN and REC buttons' film strips.
 const int kButtonFrameUnlit = 0;

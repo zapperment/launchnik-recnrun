@@ -14,17 +14,25 @@ format_version = "3.0"
 --   film strip frame of the REC button:       12
 --   patterns with notes not yet kept, one bit each:  13
 --   kept patterns 1 to 8:                  21 to 28
+--   kept controllers of patterns 1 to 8:   31 to 38
+--   controls 1 to 8 (Remote):              41 to 48
+--   switches 1 to 8 (Remote):              51 to 58
 --
 -- Recorded notes are kept in the strings pattern_1 to pattern_8, which only a
 -- click on the panel can write (display.lua): the realtime code shows each
 -- pattern as it holds it in the strings pattern_<n>_part_<k>, and a click
 -- copies those over. RecNRun.h describes the text.
+--
+-- Recorded controllers are kept the same way, in the strings controllers_1 to
+-- controllers_8, shown in controllers_<n>_part_<k>; Controllers.h describes
+-- their text, at most 3,308 characters, so two parts each.
 
 local PATTERN_COUNT = 8
 -- A pattern's text has at most 1 + 1,000 x 10 characters. Recon allows at
 -- most 2,048 characters in a realtime string, so it is shown in five parts.
 local PART_COUNT = 5
 local PART_SIZE = 2048
+local CONTROLLER_PART_COUNT = 2
 
 local document_properties = {
 	on = jbox.boolean{
@@ -61,6 +69,36 @@ for pattern = 1, PATTERN_COUNT do
 		property_tag = 20 + pattern,
 		default = "",
 		ui_name = jbox.ui_text("text_pattern_" .. pattern),
+	}
+end
+
+-- Saved with the song and the patch, like the notes.
+for pattern = 1, PATTERN_COUNT do
+	document_properties["controllers_" .. pattern] = jbox.string{
+		property_tag = 30 + pattern,
+		default = "",
+		ui_name = jbox.ui_text("text_controllers_" .. pattern),
+	}
+end
+
+-- Controls and switches from a keyboard assigned to the player itself,
+-- through Remote, for those who connect it directly rather than through
+-- Launchnik. Not saved and not automatable.
+for index = 1, 8 do
+	document_properties["control_" .. index] = jbox.number{
+		property_tag = 40 + index,
+		default = 0,
+		steps = 128,
+		persistence = "none",
+		ui_name = jbox.ui_text("text_control_" .. index),
+		ui_type = jbox.ui_linear{ min = 0, max = 127, units = { { decimals = 0 } } },
+	}
+	document_properties["switch_" .. index] = jbox.boolean{
+		property_tag = 50 + index,
+		default = false,
+		persistence = "none",
+		ui_name = jbox.ui_text("text_switch_" .. index),
+		ui_type = jbox.ui_selector{ jbox.ui_text("text_off_value"), jbox.ui_text("text_on_value") },
 	}
 end
 
@@ -108,6 +146,11 @@ for pattern = 1, PATTERN_COUNT do
 			max_size = PART_SIZE,
 		}
 	end
+	for part = 1, CONTROLLER_PART_COUNT do
+		realtime_properties["controllers_" .. pattern .. "_part_" .. part] = jbox.string{
+			max_size = PART_SIZE,
+		}
+	end
 end
 
 custom_properties = jbox.property_set{
@@ -148,3 +191,35 @@ remote_implementation_chart = {
 		shortest_ui_name = jbox.ui_text("text_run_shortest"),
 	},
 }
+for index = 1, 8 do
+	remote_implementation_chart["/custom_properties/control_" .. index] = {
+		internal_name = "Control " .. index,
+		short_ui_name = jbox.ui_text("text_control_" .. index .. "_short"),
+		shortest_ui_name = jbox.ui_text("text_control_" .. index .. "_shortest"),
+	}
+	remote_implementation_chart["/custom_properties/switch_" .. index] = {
+		internal_name = "Switch " .. index,
+		short_ui_name = jbox.ui_text("text_switch_" .. index .. "_short"),
+		shortest_ui_name = jbox.ui_text("text_switch_" .. index .. "_shortest"),
+	}
+end
+
+-- The live inputs, which take Poly CV from Launchnik's live outputs or
+-- ordinary gate and note CV (see LiveInput.h).
+cv_inputs = {
+	live_gate = jbox.cv_input{ ui_name = jbox.ui_text("text_live_gate_in") },
+	live_note = jbox.cv_input{ ui_name = jbox.ui_text("text_live_note_in") },
+	live_control = jbox.cv_input{ ui_name = jbox.ui_text("text_live_control_in") },
+}
+
+-- The controller outputs, one for each controller, in the order of
+-- CControllers::EController.
+cv_outputs = {
+	pitch_bend = jbox.cv_output{ ui_name = jbox.ui_text("text_pitch_bend_out") },
+	mod_wheel = jbox.cv_output{ ui_name = jbox.ui_text("text_mod_wheel_out") },
+	channel_aftertouch = jbox.cv_output{ ui_name = jbox.ui_text("text_channel_aftertouch_out") },
+}
+for index = 1, 8 do
+	cv_outputs["control_" .. index] = jbox.cv_output{ ui_name = jbox.ui_text("text_control_" .. index .. "_out") }
+	cv_outputs["switch_" .. index] = jbox.cv_output{ ui_name = jbox.ui_text("text_switch_" .. index .. "_out") }
+end
