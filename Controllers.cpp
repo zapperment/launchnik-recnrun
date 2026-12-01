@@ -34,7 +34,10 @@ int Clamp(int iValue, int iMin, int iMax) {
 	return iValue < iMin ? iMin : (iValue > iMax ? iMax : iValue);
 }
 
-const int kSwitchCharacters = (CControllers::kStepCount + 2) / 3;
+// Switches are packed three steps to a character.
+int SwitchCharacters(int iController) {
+	return (CControllers::StepCount(iController) + 2) / 3;
+}
 
 } // namespace
 
@@ -43,7 +46,19 @@ int CControllers::MaxValue(int iController) {
 }
 
 bool CControllers::IsSwitch(int iController) {
-	return iController >= kFirstSwitch && iController < kControllerCount;
+	return (iController >= kFirstSwitch && iController < kFirstSwitch + kSwitchCount) || iController == kSustain || iController == kFootSwitch;
+}
+
+int CControllers::StepCount(int iController) {
+	return iController == kSustain ? kSustainStepCount : kStepCount;
+}
+
+short* CControllers::Steps(int iPattern, int iController) {
+	return iController == kSustain ? fSustainSteps[iPattern] : fSteps[iPattern][iController];
+}
+
+const short* CControllers::Steps(int iPattern, int iController) const {
+	return iController == kSustain ? fSustainSteps[iPattern] : fSteps[iPattern][iController];
 }
 
 CControllers::CControllers() {
@@ -55,12 +70,19 @@ CControllers::CControllers() {
 		fLive[controller] = controller == kPitchBend ? kPitchBendRest : 0;
 		fMovedSinceBatch[controller] = false;
 		fOnSinceBatch[controller] = false;
+		fOffSinceBatch[controller] = false;
 		fTakenOver[controller] = false;
 		fOutput[controller] = fLive[controller];
 		fStepMoved[controller] = false;
 		fStepOn[controller] = false;
 		fStepSum[controller] = 0.0;
+		fStepLast[controller] = fLive[controller];
 	}
+	fSustainPattern = -1;
+	fSustainStep = -1;
+	fSustainMoved = false;
+	fSustainUp = false;
+	fSustainDown = false;
 	fRecordingPattern = -1;
 	fRecordingStep = -1;
 	fStepBatches = 0;
@@ -72,22 +94,36 @@ void CControllers::SetLive(int iController, int iValue) {
 		return;
 	}
 	const int value = Clamp(iValue, 0, MaxValue(iController));
+	// Launchnik sends every controller when its track becomes live, and the
+	// pedals as off when it no longer is; a pedal that stays as it is was not
+	// moved.
+	if ((iController == kSustain || iController == kFootSwitch) && value == fLive[iController]) {
+		return;
+	}
 	fLive[iController] = value;
 	fMovedSinceBatch[iController] = true;
 	if (value > 0) {
 		fOnSinceBatch[iController] = true;
+	}
+	else {
+		fOffSinceBatch[iController] = true;
 	}
 }
 
 void CControllers::FinishStep() {
 	if (fRecordingPattern >= 0 && fRecordingStep >= 0 && fStepBatches > 0) {
 		for (int controller = 0; controller < kControllerCount; ++controller) {
-			if (!fStepMoved[controller]) {
+			if (!fStepMoved[controller] || controller == kSustain) {
 				continue;
 			}
 			const int value = IsSwitch(controller) ? (fStepOn[controller] ? 127 : 0)
 				: static_cast<int>(fStepSum[controller] / fStepBatches + 0.5);
 			SetStep(fRecordingPattern, controller, fRecordingStep, value);
+			// Where it ended up; recording the next step replaces it if the
+			// controller is moved in it.
+			if (fStepLast[controller] != value) {
+				SetStep(fRecordingPattern, controller, (fRecordingStep + 1) % kStepCount, fStepLast[controller]);
+			}
 		}
 	}
 	fRecordingPattern = -1;
@@ -100,15 +136,40 @@ void CControllers::FinishStep() {
 	}
 }
 
+void CControllers::FinishSustainStep() {
+	if (fSustainPattern >= 0 && (fSustainMoved || fSustainDown)) {
+		SetStep(fSustainPattern, kSustain, fSustainStep, fSustainUp ? 0 : 127);
+	}
+	fSustainPattern = -1;
+	fSustainStep = -1;
+	fSustainMoved = false;
+	fSustainUp = false;
+	fSustainDown = false;
+}
+
+void CControllers::RecordSustain(int iPattern, double iPosition, double iLength) {
+	const int step = Clamp(static_cast<int>(iPosition * kSustainStepCount / iLength), 0, kSustainStepCount - 1);
+	if (iPattern != fSustainPattern || step != fSustainStep) {
+		FinishSustainStep();
+		fSustainPattern = iPattern;
+		fSustainStep = step;
+	}
+	fSustainMoved = fSustainMoved || fMovedSinceBatch[kSustain];
+	fSustainUp = fSustainUp || fOffSinceBatch[kSustain] || fLive[kSustain] == 0;
+	fSustainDown = fSustainDown || fOnSinceBatch[kSustain] || fLive[kSustain] > 0;
+}
+
 void CControllers::Advance(bool iRunning, bool iRecording, int iPattern, double iPosition, double iLength, bool iRestarted) {
 	const bool playing = iRunning && iPattern >= 0 && iPattern < kPatternCount && iLength > 0.0;
 
 	// The pattern starting again from its beginning, or from anywhere after a
-	// jump, hands every controller back to it.
+	// jump, hands every controller back to it, but for a sustain pedal that is
+	// down.
 	if (!playing || iRestarted || iPosition < fLastPosition) {
 		for (bool& takenOver : fTakenOver) {
 			takenOver = false;
 		}
+		fTakenOver[kSustain] = fLive[kSustain] > 0;
 	}
 	fLastPosition = playing ? iPosition : 0.0;
 
@@ -122,13 +183,16 @@ void CControllers::Advance(bool iRunning, bool iRecording, int iPattern, double 
 		}
 		for (int controller = 0; controller < kControllerCount; ++controller) {
 			fStepSum[controller] += fLive[controller];
+			fStepLast[controller] = fLive[controller];
 			fStepMoved[controller] = fStepMoved[controller] || fMovedSinceBatch[controller];
 			fStepOn[controller] = fStepOn[controller] || fOnSinceBatch[controller] || fLive[controller] > 0;
 		}
 		++fStepBatches;
+		RecordSustain(iPattern, iPosition, iLength);
 	}
 	else {
 		FinishStep();
+		FinishSustainStep();
 	}
 
 	for (int controller = 0; controller < kControllerCount; ++controller) {
@@ -143,21 +207,26 @@ void CControllers::Advance(bool iRunning, bool iRecording, int iPattern, double 
 			if (value >= 0) {
 				fOutput[controller] = value;
 			}
+			else if (controller == kSustain) {
+				fOutput[controller] = fLive[controller];
+			}
 		}
 		fMovedSinceBatch[controller] = false;
 		fOnSinceBatch[controller] = false;
+		fOffSinceBatch[controller] = false;
 	}
 }
 
 int CControllers::PlaybackValue(int iPattern, int iController, double iPosition, double iLength) const {
-	const double at = iPosition * kStepCount / iLength;
-	int step = static_cast<int>(at);
-	step = Clamp(step, 0, kStepCount - 1);
-	const int value = fSteps[iPattern][iController][step];
+	const short* steps = Steps(iPattern, iController);
+	const int stepCount = StepCount(iController);
+	const double at = iPosition * stepCount / iLength;
+	const int step = Clamp(static_cast<int>(at), 0, stepCount - 1);
+	const int value = steps[step];
 	if (value < 0 || IsSwitch(iController)) {
 		return value;
 	}
-	const int next = fSteps[iPattern][iController][(step + 1) % kStepCount];
+	const int next = steps[(step + 1) % stepCount];
 	if (next < 0) {
 		return value;
 	}
@@ -186,30 +255,32 @@ double CControllers::GetOutput(int iController) const {
 }
 
 int CControllers::GetStep(int iPattern, int iController, int iStep) const {
-	if (iPattern < 0 || iPattern >= kPatternCount || iController < 0 || iController >= kControllerCount || iStep < 0 || iStep >= kStepCount) {
+	if (iPattern < 0 || iPattern >= kPatternCount || iController < 0 || iController >= kControllerCount || iStep < 0 || iStep >= StepCount(iController)) {
 		return -1;
 	}
-	return fSteps[iPattern][iController][iStep];
+	return Steps(iPattern, iController)[iStep];
 }
 
 void CControllers::SetStep(int iPattern, int iController, int iStep, int iValue) {
-	if (iPattern < 0 || iPattern >= kPatternCount || iController < 0 || iController >= kControllerCount || iStep < 0 || iStep >= kStepCount) {
+	if (iPattern < 0 || iPattern >= kPatternCount || iController < 0 || iController >= kControllerCount || iStep < 0 || iStep >= StepCount(iController)) {
 		return;
 	}
 	int value = iValue < 0 ? -1 : Clamp(iValue, 0, MaxValue(iController));
 	if (IsSwitch(iController) && value > 0) {
 		value = 127;
 	}
-	if (fSteps[iPattern][iController][iStep] != value) {
-		fSteps[iPattern][iController][iStep] = static_cast<short>(value);
+	short& step = Steps(iPattern, iController)[iStep];
+	if (step != value) {
+		step = static_cast<short>(value);
 		fChanged[iPattern] = true;
 	}
 }
 
 void CControllers::Clear(int iPattern) {
 	for (int controller = 0; controller < kControllerCount; ++controller) {
-		for (int step = 0; step < kStepCount; ++step) {
-			fSteps[iPattern][controller][step] = -1;
+		short* steps = Steps(iPattern, controller);
+		for (int step = 0; step < StepCount(controller); ++step) {
+			steps[step] = -1;
 		}
 	}
 	fChanged[iPattern] = true;
@@ -224,9 +295,10 @@ bool CControllers::TakeChanged(int iPattern) {
 int CControllers::Encode(int iPattern, char oText[]) const {
 	int length = 0;
 	for (int controller = 0; controller < kControllerCount; ++controller) {
-		const short* steps = fSteps[iPattern][controller];
+		const short* steps = Steps(iPattern, controller);
+		const int stepCount = StepCount(controller);
 		bool any = false;
-		for (int step = 0; step < kStepCount && !any; ++step) {
+		for (int step = 0; step < stepCount && !any; ++step) {
 			any = steps[step] >= 0;
 		}
 		if (!any) {
@@ -237,11 +309,11 @@ int CControllers::Encode(int iPattern, char oText[]) const {
 		}
 		oText[length++] = kDigits[controller];
 		if (IsSwitch(controller)) {
-			for (int character = 0; character < kSwitchCharacters; ++character) {
+			for (int character = 0; character < SwitchCharacters(controller); ++character) {
 				int packed = 0;
 				for (int i = 2; i >= 0; --i) {
 					const int step = character * 3 + i;
-					const int state = step >= kStepCount || steps[step] < 0 ? 0 : (steps[step] > 0 ? 2 : 1);
+					const int state = step >= stepCount || steps[step] < 0 ? 0 : (steps[step] > 0 ? 2 : 1);
 					packed = packed * 3 + state;
 				}
 				oText[length++] = kDigits[packed];
@@ -276,12 +348,14 @@ bool CControllers::Load(int iPattern, const char iText[], int iLength) {
 			Clear(iPattern);
 			return false;
 		}
+		short* steps = Steps(iPattern, controller);
 		if (IsSwitch(controller)) {
-			if (at + kSwitchCharacters > iLength) {
+			const int switchCharacters = SwitchCharacters(controller);
+			if (at + switchCharacters > iLength) {
 				Clear(iPattern);
 				return false;
 			}
-			for (int character = 0; character < kSwitchCharacters; ++character) {
+			for (int character = 0; character < switchCharacters; ++character) {
 				int packed = DigitValue(iText[at++]);
 				if (packed < 0 || packed >= 27) {
 					Clear(iPattern);
@@ -291,8 +365,8 @@ bool CControllers::Load(int iPattern, const char iText[], int iLength) {
 					const int state = packed % 3;
 					packed /= 3;
 					const int step = character * 3 + i;
-					if (step < kStepCount) {
-						fSteps[iPattern][controller][step] = static_cast<short>(state == 0 ? -1 : (state == 2 ? 127 : 0));
+					if (step < StepCount(controller)) {
+						steps[step] = static_cast<short>(state == 0 ? -1 : (state == 2 ? 127 : 0));
 					}
 				}
 			}
@@ -314,7 +388,7 @@ bool CControllers::Load(int iPattern, const char iText[], int iLength) {
 				}
 				value = (value << 6) | digit;
 			}
-			fSteps[iPattern][controller][step] = static_cast<short>(value == nothing ? -1 : Clamp(value, 0, MaxValue(controller)));
+			steps[step] = static_cast<short>(value == nothing ? -1 : Clamp(value, 0, MaxValue(controller)));
 		}
 	}
 	fChanged[iPattern] = true;

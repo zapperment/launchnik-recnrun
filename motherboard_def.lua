@@ -25,7 +25,7 @@ format_version = "3.0"
 --
 -- Recorded controllers are kept the same way, in the strings controllers_1 to
 -- controllers_8, shown in controllers_<n>_part_<k>; Controllers.h describes
--- their text, at most 3,308 characters, so two parts each.
+-- their text, at most 3,781 characters, so two parts each.
 
 local PATTERN_COUNT = 8
 -- A pattern's text has at most 1 + 1,000 x 10 characters. Recon allows at
@@ -212,12 +212,14 @@ cv_inputs = {
 	live_control = jbox.cv_input{ ui_name = jbox.ui_text("text_live_control_in") },
 }
 
--- The controller outputs, one for each controller, in the order of
--- CControllers::EController.
+-- The controller outputs, one for each controller.
 cv_outputs = {
 	pitch_bend = jbox.cv_output{ ui_name = jbox.ui_text("text_pitch_bend_out") },
 	mod_wheel = jbox.cv_output{ ui_name = jbox.ui_text("text_mod_wheel_out") },
 	channel_aftertouch = jbox.cv_output{ ui_name = jbox.ui_text("text_channel_aftertouch_out") },
+	sustain = jbox.cv_output{ ui_name = jbox.ui_text("text_sustain_out") },
+	expression = jbox.cv_output{ ui_name = jbox.ui_text("text_expression_out") },
+	foot_switch = jbox.cv_output{ ui_name = jbox.ui_text("text_foot_switch_out") },
 }
 for index = 1, 8 do
 	cv_outputs["control_" .. index] = jbox.cv_output{ ui_name = jbox.ui_text("text_control_" .. index .. "_out") }

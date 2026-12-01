@@ -150,6 +150,11 @@ void CLiveInput::ReceiveMono(bool iGateConnected, float iGate, bool iNoteConnect
 void CLiveInput::ReceiveControl(bool iConnected, float iControl) {
 	if (!iConnected || iControl >= 0.0f) {
 		fPolyControl.reset_note_handshake();
+		// Unplugging puts the pedals that are on or off off.
+		if (fControlValid) {
+			AddChange(CControllers::kSustain, 0);
+			AddChange(CControllers::kFootSwitch, 0);
+		}
 		fControlValid = false;
 		return;
 	}
@@ -194,6 +199,18 @@ void CLiveInput::ApplyController(int iNumber, int iValue) {
 	}
 	if (iNumber == kAftertouchNumber) {
 		AddChange(CControllers::kAftertouch, iValue);
+		return;
+	}
+	if (iNumber == kSustainNumber) {
+		AddChange(CControllers::kSustain, iValue >= 64 ? 127 : 0);
+		return;
+	}
+	if (iNumber == kExpressionNumber) {
+		AddChange(CControllers::kExpression, iValue);
+		return;
+	}
+	if (iNumber == kFootSwitchNumber) {
+		AddChange(CControllers::kFootSwitch, iValue >= 64 ? 127 : 0);
 		return;
 	}
 	for (int i = 0; i < CControllers::kControlCount; ++i) {

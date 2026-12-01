@@ -126,7 +126,7 @@ for _, kind in ipairs({ "gate", "note", "control" }) do
 		socket = "/cv_inputs/live_" .. kind,
 	})
 end
-for _, name in ipairs({ "pitch_bend", "mod_wheel", "channel_aftertouch" }) do
+for _, name in ipairs({ "pitch_bend", "mod_wheel", "channel_aftertouch", "sustain", "expression", "foot_switch" }) do
 	table.insert(back_widgets, jbox.cv_output_socket{
 		graphics = { node = name },
 		socket = "/cv_outputs/" .. name,

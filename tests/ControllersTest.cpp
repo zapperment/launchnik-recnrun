@@ -18,6 +18,9 @@ const int kMod = CControllers::kModWheel;
 const int kBend = CControllers::kPitchBend;
 const int kControl1 = CControllers::kFirstControl;
 const int kSwitch1 = CControllers::kFirstSwitch;
+const int kSustain = CControllers::kSustain;
+// The batches of the sustain tests: a quarter of one of its steps.
+const double kSustainStep = kLength / CControllers::kSustainStepCount;
 
 // Plays from iFrom up to iTo, recording or not, calling iMove before each
 // batch with its position.
@@ -35,7 +38,7 @@ double Play(CControllers& ioControllers, bool iRecording, double iFrom, double i
 void TestNewDeviceHoldsNothing() {
 	CControllers controllers;
 	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
-		for (int step = 0; step < CControllers::kStepCount; ++step) {
+		for (int step = 0; step < CControllers::StepCount(controller); ++step) {
 			CHECK(controllers.GetStep(0, controller, step) == -1);
 		}
 	}
@@ -66,7 +69,9 @@ void TestRecordingKeepsTheAverageOfAStep() {
 	Play(controllers, true, 0.0, kStep - 1.0, [&](double) { value += 10; controllers.SetLive(kMod, value); });
 	controllers.Advance(true, false, 0, kStep, kLength, false);
 	CHECK(controllers.GetStep(0, kMod, 0) == 30);
-	CHECK(controllers.GetStep(0, kMod, 1) == -1);
+	// The next step holds where it ended up.
+	CHECK(controllers.GetStep(0, kMod, 1) == 50);
+	CHECK(controllers.GetStep(0, kMod, 2) == -1);
 	// Nothing else was moved, so nothing else was recorded.
 	CHECK(controllers.GetStep(0, kBend, 0) == -1);
 	CHECK(controllers.GetStep(0, kControl1, 0) == -1);
@@ -105,6 +110,7 @@ void TestASwitchStepIsOnIfTheSwitchWasOnAtAnyMoment() {
 	controllers.Advance(true, false, 0, 2 * kStep, kLength, false);
 	CHECK(controllers.GetStep(0, kSwitch1, 0) == 0);
 	CHECK(controllers.GetStep(0, kSwitch1, 1) == 127);
+	CHECK(controllers.GetStep(0, kSwitch1, 2) == 0);
 }
 
 void TestPlaybackGlidesFromStepToStep() {
@@ -209,6 +215,11 @@ void TestTextRoundTrips() {
 			controllers.SetStep(1, kSwitch1 + 7, step, step % 2 == 0 ? 127 : 0);
 		}
 	}
+	for (int step = 0; step < CControllers::kSustainStepCount; ++step) {
+		controllers.SetStep(1, kSustain, step, step % 5 == 0 ? -1 : (step % 2 == 0 ? 127 : 0));
+	}
+	controllers.SetStep(1, CControllers::kExpression, 9, 99);
+	controllers.SetStep(1, CControllers::kFootSwitch, 127, 127);
 	controllers.SetStep(1, kBend, 5, CControllers::kPitchBendMax);
 	char text[CControllers::kMaxTextLength + 1];
 	const int length = controllers.Encode(1, text);
@@ -218,7 +229,7 @@ void TestTextRoundTrips() {
 	CControllers loaded;
 	CHECK(loaded.Load(4, text, length));
 	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
-		for (int step = 0; step < CControllers::kStepCount; ++step) {
+		for (int step = 0; step < CControllers::StepCount(controller); ++step) {
 			CHECK(loaded.GetStep(4, controller, step) == controllers.GetStep(1, controller, step));
 		}
 	}
@@ -227,7 +238,7 @@ void TestTextRoundTrips() {
 void TestEveryControllerInEveryStepFits() {
 	CControllers controllers;
 	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
-		for (int step = 0; step < CControllers::kStepCount; ++step) {
+		for (int step = 0; step < CControllers::StepCount(controller); ++step) {
 			controllers.SetStep(0, controller, step, CControllers::MaxValue(controller));
 		}
 	}
@@ -251,6 +262,159 @@ void TestATextThatCannotBeReadLeavesThePatternEmpty() {
 	CHECK(controllers.Load(0, "", 0));
 }
 
+// Presses the pedal after iPress and lets go of it after iRelease.
+void PlayPedal(CControllers& ioControllers, bool iRecording, double iFrom, double iTo, double iPress, double iRelease) {
+	for (double position = iFrom; position < iTo; position += kSustainStep / 4) {
+		if (position >= iPress && position < iRelease) {
+			ioControllers.SetLive(kSustain, 127);
+		}
+		else if (position >= iRelease) {
+			ioControllers.SetLive(kSustain, 0);
+		}
+		ioControllers.Advance(true, iRecording, 0, position, kLength, position == iFrom);
+	}
+	ioControllers.Advance(true, false, 0, iTo, kLength, false);
+}
+
+// Plays the pattern up to iTo.
+void PlayBack(CControllers& ioControllers, double iFrom, double iTo) {
+	for (double position = iFrom; position <= iTo; position += kSustainStep / 4) {
+		ioControllers.Advance(true, false, 0, position, kLength, position == iFrom);
+	}
+}
+
+void TestASwitchLetGoOfGoesOff() {
+	CControllers controllers;
+	bool on = false;
+	Play(controllers, true, 0.0, 30 * kStep, [&](double iPosition) {
+		const bool down = iPosition >= 10.5 * kStep && iPosition < 20.5 * kStep;
+		if (down != on) {
+			on = down;
+			controllers.SetLive(kSwitch1, on ? 127 : 0);
+			controllers.SetLive(kMod, on ? 127 : 0);
+		}
+	});
+	controllers.Advance(false, false, 0, 0.0, kLength, true);
+	CHECK(controllers.GetStep(0, kSwitch1, 20) == 127);
+	CHECK(controllers.GetStep(0, kSwitch1, 21) == 0);
+	CHECK(controllers.GetStep(0, kMod, 11) == 127);
+	CHECK(controllers.GetStep(0, kMod, 21) == 0);
+	controllers.Advance(true, false, 0, 15 * kStep, kLength, true);
+	PlayBack(controllers, 10 * kStep, 25 * kStep);
+	CHECK(controllers.GetOutputValue(kSwitch1) == 0);
+	CHECK(controllers.GetOutputValue(kMod) == 0);
+}
+
+void TestWhereAControllerEndsUpWrapsRound() {
+	CControllers controllers;
+	const int last = CControllers::kStepCount - 1;
+	controllers.SetLive(kSwitch1, 127);
+	Play(controllers, true, last * kStep, kLength - 1.0, [&](double iPosition) {
+		if (iPosition >= (last + 0.5) * kStep) {
+			controllers.SetLive(kSwitch1, 0);
+		}
+	});
+	controllers.Advance(false, false, 0, 0.0, kLength, true);
+	CHECK(controllers.GetStep(0, kSwitch1, last) == 127);
+	CHECK(controllers.GetStep(0, kSwitch1, 0) == 0);
+}
+
+void TestSustainIsKeptWhereThePedalIsDown() {
+	CControllers controllers;
+	PlayPedal(controllers, true, 0.0, 40 * kSustainStep, 10.5 * kSustainStep, 20.5 * kSustainStep);
+	CHECK(controllers.GetStep(0, kSustain, 9) == -1);
+	// Pressed and let go of in the middle of a step, so it was up in it.
+	CHECK(controllers.GetStep(0, kSustain, 10) == 0);
+	for (int step = 11; step < 20; ++step) {
+		CHECK(controllers.GetStep(0, kSustain, step) == 127);
+	}
+	CHECK(controllers.GetStep(0, kSustain, 20) == 0);
+	CHECK(controllers.GetStep(0, kSustain, 21) == -1);
+	PlayBack(controllers, 0.0, 15.5 * kSustainStep);
+	CHECK(controllers.GetOutputValue(kSustain) == 127);
+	PlayBack(controllers, 0.0, 25 * kSustainStep);
+	CHECK(controllers.GetOutputValue(kSustain) == 0);
+	// Right after a jump into it, too.
+	controllers.Advance(true, false, 0, 15 * kSustainStep, kLength, true);
+	CHECK(controllers.GetOutputValue(kSustain) == 127);
+	// Another pattern holds nothing.
+	controllers.Advance(true, false, 1, 15 * kSustainStep, kLength, true);
+	CHECK(controllers.GetOutputValue(kSustain) == 0);
+}
+
+void TestAQuickLiftOfSustainIsKept() {
+	CControllers controllers;
+	controllers.SetLive(kSustain, 127);
+	for (double position = 0.0; position < 8 * kSustainStep; position += kSustainStep / 4) {
+		if (position == 4.25 * kSustainStep) {
+			controllers.SetLive(kSustain, 0);
+		}
+		if (position == 4.5 * kSustainStep) {
+			controllers.SetLive(kSustain, 127);
+		}
+		controllers.Advance(true, true, 0, position, kLength, position == 0.0);
+	}
+	controllers.Advance(true, false, 0, 8 * kSustainStep, kLength, false);
+	CHECK(controllers.GetStep(0, kSustain, 3) == 127);
+	CHECK(controllers.GetStep(0, kSustain, 4) == 0);
+	CHECK(controllers.GetStep(0, kSustain, 5) == 127);
+}
+
+void TestSustainEndsWhereItsRecordingEnded() {
+	CControllers controllers;
+	PlayPedal(controllers, true, 0.0, 30 * kSustainStep, 10 * kSustainStep, kLength);
+	controllers.SetLive(kSustain, 0);
+	controllers.Advance(false, false, 0, 0.0, kLength, true);
+	CHECK(controllers.GetStep(0, kSustain, 29) == 127);
+	CHECK(controllers.GetStep(0, kSustain, 30) == -1);
+	PlayBack(controllers, 0.0, 29 * kSustainStep);
+	CHECK(controllers.GetOutputValue(kSustain) == 127);
+	PlayBack(controllers, 0.0, 31 * kSustainStep);
+	CHECK(controllers.GetOutputValue(kSustain) == 0);
+}
+
+void TestALivePedalThatIsDownKeepsItsOutput() {
+	CControllers controllers;
+	for (int step = 0; step < CControllers::kSustainStepCount; ++step) {
+		controllers.SetStep(0, kSustain, step, 0);
+	}
+	controllers.Advance(true, false, 0, kLength - 2 * kBatch, kLength, true);
+	controllers.SetLive(kSustain, 127);
+	controllers.Advance(true, false, 0, kLength - kBatch, kLength, false);
+	CHECK(controllers.GetOutputValue(kSustain) == 127);
+	controllers.Advance(true, false, 0, 0.0, kLength, false);
+	CHECK(controllers.GetOutputValue(kSustain) == 127);
+	controllers.SetLive(kSustain, 0);
+	controllers.Advance(true, false, 0, kBatch, kLength, false);
+	CHECK(controllers.GetOutputValue(kSustain) == 0);
+	// Up at the next start, so the pattern has it back.
+	controllers.SetStep(0, kSustain, 0, 127);
+	controllers.Advance(true, false, 0, 0.0, kLength, false);
+	CHECK(controllers.GetOutputValue(kSustain) == 127);
+}
+
+void TestAPedalSentAsItIsWasNotMoved() {
+	CControllers controllers;
+	for (int step = 0; step < CControllers::kSustainStepCount; ++step) {
+		controllers.SetStep(0, kSustain, step, 127);
+	}
+	controllers.Advance(true, false, 0, 0.0, kLength, true);
+	controllers.SetLive(kSustain, 0);
+	controllers.Advance(true, false, 0, kBatch, kLength, false);
+	CHECK(controllers.GetOutputValue(kSustain) == 127);
+}
+
+void TestControllersKeepTheirLetters() {
+	// Texts kept by earlier versions name them.
+	CHECK(CControllers::kPitchBend == 0);
+	CHECK(CControllers::kAftertouch == 2);
+	CHECK(CControllers::kFirstControl == 3);
+	CHECK(CControllers::kFirstSwitch == 11);
+	CHECK(CControllers::kSustain == 19);
+	CHECK(CControllers::kExpression == 20);
+	CHECK(CControllers::kFootSwitch == 21);
+}
+
 } // namespace
 
 int main() {
@@ -269,6 +433,14 @@ int main() {
 	TestTextRoundTrips();
 	TestEveryControllerInEveryStepFits();
 	TestATextThatCannotBeReadLeavesThePatternEmpty();
+	TestASwitchLetGoOfGoesOff();
+	TestWhereAControllerEndsUpWrapsRound();
+	TestSustainIsKeptWhereThePedalIsDown();
+	TestAQuickLiftOfSustainIsKept();
+	TestSustainEndsWhereItsRecordingEnded();
+	TestALivePedalThatIsDownKeepsItsOutput();
+	TestAPedalSentAsItIsWasNotMoved();
+	TestControllersKeepTheirLetters();
 
 	return ReportChecks("Controllers");
 }

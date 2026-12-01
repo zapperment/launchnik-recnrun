@@ -40,6 +40,7 @@ const char* const kControllerOutputPaths[CControllers::kControllerCount] = {
 	"/cv_outputs/control_5", "/cv_outputs/control_6", "/cv_outputs/control_7", "/cv_outputs/control_8",
 	"/cv_outputs/switch_1", "/cv_outputs/switch_2", "/cv_outputs/switch_3", "/cv_outputs/switch_4",
 	"/cv_outputs/switch_5", "/cv_outputs/switch_6", "/cv_outputs/switch_7", "/cv_outputs/switch_8",
+	"/cv_outputs/sustain", "/cv_outputs/expression", "/cv_outputs/foot_switch",
 };
 
 int ClampFrame(TJBox_Float64 iFrame) {
@@ -96,7 +97,7 @@ CRecNRun::CRecNRun(TJBox_Float64 iSampleRate) : fSampleRate(iSampleRate) {
 
 void CRecNRun::RenderBatch(const TJBox_PropertyDiff iPropertyDiffs[], TJBox_UInt32 iDiffCount) {
 	fIncomingCount = 0;
-	fOutputCount = 0;
+	fSounding.StartBatch();
 	// The first batch brings the starting value of every property as a
 	// change, among them the Run request counter and RUN, which are not real
 	// requests or presses. So the state is loaded instead, and only the notes
@@ -341,7 +342,7 @@ void CRecNRun::LoadKeptPattern(int iPattern, TJBox_Value iValue) {
 		DropRecordings();
 	}
 	if (iPattern == fPreviousPattern) {
-		EndPatternNotes();
+		fSounding.EndPatternNotes();
 	}
 	pattern.Load(fScratch, length);
 	fKeptLength[iPattern] = pattern.TextLength();
@@ -371,7 +372,7 @@ void CRecNRun::Render() {
 		carryOn = distance <= kJumpTolerance && distance >= -kJumpTolerance;
 	}
 	if (!carryOn) {
-		EndPatternNotes();
+		fSounding.EndPatternNotes();
 		FinishRecordings();
 	}
 	if (!IsRecording()) {
@@ -384,6 +385,11 @@ void CRecNRun::Render() {
 		fOwnPosition = 0.0;
 	}
 	fPosition = followingTransport ? playPos - patternStart : fOwnPosition;
+
+	// The controllers come before the notes, so that a key let go of as the
+	// pedal comes down is held. A bypassed player holds nothing.
+	fControllers.Advance(fRunning, IsRecording(), pattern, PatternPosition(0.0), fLength, !carryOn);
+	fSounding.SetSustain(!fBypassed && fControllers.GetOutputValue(CControllers::kSustain) > 0);
 
 	// Incoming notes in the order of their frames (insertion sort keeps the
 	// order of notes on the same frame).
@@ -403,7 +409,6 @@ void CRecNRun::Render() {
 	if (fRunning && pattern >= 0 && fLength > 0) {
 		PlayPattern(ticksPerFrame);
 	}
-	fControllers.Advance(fRunning, IsRecording(), pattern, PatternPosition(0.0), fLength, !carryOn);
 
 	fElapsed += batchTicks;
 	if (fRunning && !followingTransport) {
@@ -424,8 +429,7 @@ void CRecNRun::HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iT
 	const TJBox_Float64 time = fElapsed + offset;
 
 	if (iNote.fVelocity == 0) {
-		Output(iNote.fNoteNumber, 0, frame);
-		fHeld[noteNumber] = false;
+		fSounding.KeyUp(noteNumber, frame);
 		if (fRecordingNote[noteNumber]) {
 			FinishRecording(noteNumber, time);
 		}
@@ -433,15 +437,10 @@ void CRecNRun::HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iT
 	}
 
 	// A played note wins over the same note of the pattern.
-	if (fPatternSounding[noteNumber]) {
-		Output(iNote.fNoteNumber, 0, frame);
-		fPatternSounding[noteNumber] = false;
-	}
 	if (fRecordingNote[noteNumber]) {
 		FinishRecording(noteNumber, time);
 	}
-	Output(iNote.fNoteNumber, iNote.fVelocity, frame);
-	fHeld[noteNumber] = true;
+	fSounding.KeyDown(noteNumber, iNote.fVelocity, frame);
 
 	const int pattern = SelectedPattern();
 	if (!IsRecording() || fPatterns[pattern].IsFull()) {
@@ -481,36 +480,10 @@ void CRecNRun::PlayPattern(TJBox_Float64 iTicksPerFrame) {
 		if (offset >= batchTicks) {
 			continue;
 		}
-		const int noteNumber = note.fNoteNumber;
-		// A note held on the controller wins.
-		if (fHeld[noteNumber]) {
-			continue;
-		}
-		const int frame = ClampFrame(offset / iTicksPerFrame);
-		if (fPatternSounding[noteNumber]) {
-			Output(note.fNoteNumber, 0, frame);
-		}
-		Output(note.fNoteNumber, note.fVelocity, frame);
-		fPatternSounding[noteNumber] = true;
-		fPatternNoteEnd[noteNumber] = fElapsed + offset + note.fLength;
+		fSounding.StartPatternNote(note.fNoteNumber, note.fVelocity, ClampFrame(offset / iTicksPerFrame), fElapsed + offset + note.fLength);
 	}
 
-	// Notes ending in this batch.
-	for (int noteNumber = 0; noteNumber < 128; ++noteNumber) {
-		if (fPatternSounding[noteNumber] && fPatternNoteEnd[noteNumber] < fElapsed + batchTicks) {
-			Output(static_cast<TJBox_UInt8>(noteNumber), 0, ClampFrame((fPatternNoteEnd[noteNumber] - fElapsed) / iTicksPerFrame));
-			fPatternSounding[noteNumber] = false;
-		}
-	}
-}
-
-void CRecNRun::EndPatternNotes() {
-	for (int noteNumber = 0; noteNumber < 128; ++noteNumber) {
-		if (fPatternSounding[noteNumber]) {
-			Output(static_cast<TJBox_UInt8>(noteNumber), 0, 0);
-			fPatternSounding[noteNumber] = false;
-		}
-	}
+	fSounding.EndPatternNotesUntil(fElapsed, fElapsed + batchTicks, iTicksPerFrame, kBatchFrames - 1);
 }
 
 // A note being recorded ends at iEnd (fElapsed), or at the end of the
@@ -566,30 +539,15 @@ void CRecNRun::MarkChanged(int iPattern, int iFromCharacter) {
 	}
 }
 
-void CRecNRun::Output(TJBox_UInt8 iNoteNumber, TJBox_UInt8 iVelocity, int iFrame) {
-	if (fOutputCount >= kMaxOutput) {
-		return;
-	}
-	TJBox_NoteEvent& event = fOutput[fOutputCount++];
-	event.fNoteNumber = iNoteNumber;
-	event.fVelocity = iVelocity;
-	event.fAtFrameIndex = static_cast<TJBox_UInt16>(iFrame);
-}
-
-// Sends the notes in the order of their frames; notes on the same frame keep
-// the order they were made in, so a note ended and started again stays so.
 void CRecNRun::FlushOutput() {
-	for (int i = 1; i < fOutputCount; ++i) {
-		const TJBox_NoteEvent event = fOutput[i];
-		int j = i - 1;
-		while (j >= 0 && fOutput[j].fAtFrameIndex > event.fAtFrameIndex) {
-			fOutput[j + 1] = fOutput[j];
-			--j;
-		}
-		fOutput[j + 1] = event;
-	}
-	for (int i = 0; i < fOutputCount; ++i) {
-		JBox_OutputNoteEvent(fOutput[i]);
+	fSounding.Sort();
+	for (int i = 0; i < fSounding.EventCount(); ++i) {
+		const CSoundingNotes::TEvent& event = fSounding.Event(i);
+		TJBox_NoteEvent note;
+		note.fNoteNumber = event.fNoteNumber;
+		note.fVelocity = event.fVelocity;
+		note.fAtFrameIndex = static_cast<TJBox_UInt16>(event.fFrame);
+		JBox_OutputNoteEvent(note);
 	}
 }
 
