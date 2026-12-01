@@ -1,7 +1,7 @@
 #pragma once
 
-// Vocabulary follows CONTEXT.md: controllers, controller outputs, live inputs,
-// pattern, REC, running.
+// Vocabulary follows CONTEXT.md: controllers, pedals, sustain, controller
+// outputs, live inputs, pattern, REC, running.
 //
 // The controllers of the device: what arrives for each of them on the live
 // inputs or through Remote, what each pattern holds of them, and what the
@@ -12,34 +12,48 @@
 // bars of 4/4); a step that has never been recorded holds nothing. Recording
 // replaces a controller only in the steps in which it was moved, with the
 // average of its value over the step, a switch with whether it was on at any
-// moment of the step. Played back, a controller glides in a straight line from
+// moment of the step. Where that is not where the controller ended up, the next
+// step holds that, unless it was moved there too, so that a switch let go of
+// goes off and a wheel comes to rest. Played back, a controller glides in a straight line from
 // one step to the next, a switch jumps; across steps that hold nothing, the
 // output stays where it is. Moving a controller on the live inputs takes its
 // output over from the pattern until the pattern next starts from its
 // beginning.
+//
+// Sustain differs, since it holds notes (see docs/adr/0001): its steps are four
+// times as fine; a step is on if the pedal was down throughout it, off if it
+// was let go of or pressed in it, and holds nothing if it was up throughout. In
+// a step that holds nothing the output follows the live pedal, and a live pedal
+// that is down when the pattern starts again keeps its output.
 class CControllers {
 public:
 	static const int kPatternCount = 8;
 	static const int kStepCount = 128;
+	static const int kSustainStepCount = 4 * kStepCount;
 	static const int kControlCount = 8;
 	static const int kSwitchCount = 8;
 
-	// The controllers, in the order of the controller outputs.
+	// The controllers. Their numbers are part of the kept texts, so new ones
+	// go at the end.
 	enum EController {
 		kPitchBend,
 		kModWheel,
 		kAftertouch,
 		kFirstControl,
 		kFirstSwitch = kFirstControl + kControlCount,
-		kControllerCount = kFirstSwitch + kSwitchCount
+		kSustain = kFirstSwitch + kSwitchCount,
+		kExpression,
+		kFootSwitch,
+		kControllerCount
 	};
 
-	// Pitch bend runs from 0 to 16383, 8192 at rest; switches are 0 or 127;
-	// the others run from 0 to 127.
+	// Pitch bend runs from 0 to 16383, 8192 at rest; switches, sustain and the
+	// foot switch are 0 or 127; the others run from 0 to 127.
 	static const int kPitchBendMax = 16383;
 	static const int kPitchBendRest = 8192;
 	static int MaxValue(int iController);
 	static bool IsSwitch(int iController);
+	static int StepCount(int iController);
 
 	// A pattern's controllers as text, which is how they are kept: empty for
 	// a pattern that holds none, otherwise the format version "1", then for
@@ -50,7 +64,7 @@ public:
 	// (A-Z, a-z, 0-9, "-", "_"), most significant first. A step that holds
 	// nothing is the largest number its characters can carry, or for a switch
 	// 0 (on is 2, off 1).
-	static const int kMaxTextLength = 1 + (1 + 3 * kStepCount) + 10 * (1 + 2 * kStepCount) + 8 * (1 + (kStepCount + 2) / 3);
+	static const int kMaxTextLength = 1 + (1 + 3 * kStepCount) + 11 * (1 + 2 * kStepCount) + 9 * (1 + (kStepCount + 2) / 3) + (1 + (kSustainStepCount + 2) / 3);
 
 	CControllers();
 
@@ -85,15 +99,22 @@ public:
 
 private:
 	void FinishStep();
+	void FinishSustainStep();
+	void RecordSustain(int iPattern, double iPosition, double iLength);
 	int PlaybackValue(int iPattern, int iController, double iPosition, double iLength) const;
+	short* Steps(int iPattern, int iController);
+	const short* Steps(int iPattern, int iController) const;
 
+	// Sustain's row is not used; its steps are in fSustainSteps.
 	short fSteps[kPatternCount][kControllerCount][kStepCount];
+	short fSustainSteps[kPatternCount][kSustainStepCount];
 	bool fChanged[kPatternCount];
 
 	int fLive[kControllerCount];
 	// Whether a controller was moved, or a switch on, since the last batch.
 	bool fMovedSinceBatch[kControllerCount];
 	bool fOnSinceBatch[kControllerCount];
+	bool fOffSinceBatch[kControllerCount];
 	// Whether the live inputs have taken a controller's output over from the
 	// pattern.
 	bool fTakenOver[kControllerCount];
@@ -109,5 +130,14 @@ private:
 	bool fStepMoved[kControllerCount];
 	bool fStepOn[kControllerCount];
 	double fStepSum[kControllerCount];
+	int fStepLast[kControllerCount];
 	int fStepBatches;
+
+	// The step of sustain being recorded, and whether the pedal was moved, up
+	// or down at any moment in it.
+	int fSustainPattern;
+	int fSustainStep;
+	bool fSustainMoved;
+	bool fSustainUp;
+	bool fSustainDown;
 };

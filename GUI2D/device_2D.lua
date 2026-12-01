@@ -97,8 +97,8 @@ back = {
 }
 
 -- The live inputs, gate, note and control from the top, and the controller
--- outputs below them: pitch bend, mod wheel and channel aftertouch, then the
--- controls and then the switches, 250 pixels apart across and 200 down.
+-- outputs below them: pitch bend, mod wheel, channel aftertouch and the
+-- pedals, then the controls and then the switches, 250 pixels apart across and 200 down.
 local LIVE_LEFT = 1208
 local LIVE_TOP = 561
 local OUTPUT_LEFT = 828
@@ -111,7 +111,7 @@ for index, kind in ipairs({ "gate", "note", "control" }) do
 		{ path = "SharedCVJack", frames = 3 },
 	}
 end
-for index, name in ipairs({ "pitch_bend", "mod_wheel", "channel_aftertouch" }) do
+for index, name in ipairs({ "pitch_bend", "mod_wheel", "channel_aftertouch", "sustain", "expression", "foot_switch" }) do
 	back[name] = {
 		offset = { OUTPUT_LEFT + OUTPUT_PITCH * (index - 1), OUTPUT_TOP },
 		{ path = "SharedCVJack", frames = 3 },

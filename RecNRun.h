@@ -4,6 +4,7 @@
 #include "Pattern.h"
 #include "Controllers.h"
 #include "LiveInput.h"
+#include "SoundingNotes.h"
 
 // Launchnik Rec'n'Run, a Player that records notes into eight patterns and
 // plays them back; vocabulary follows CONTEXT.md.
@@ -23,7 +24,8 @@
 //
 // Notes and controllers also arrive on the live inputs (CLiveInput); notes are
 // handled like those of a keyboard, controllers go to CControllers, which
-// drives the controller outputs.
+// drives the controller outputs. What its sustain output emits holds the notes
+// of CSoundingNotes (see docs/adr/0001).
 class CRecNRun {
 public:
 	explicit CRecNRun(TJBox_Float64 iSampleRate);
@@ -48,12 +50,10 @@ private:
 	void Render();
 	void HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iTicksPerFrame);
 	void PlayPattern(TJBox_Float64 iTicksPerFrame);
-	void EndPatternNotes();
 	void FinishRecording(int iNoteNumber, TJBox_Float64 iEnd);
 	void FinishRecordings();
 	void DropRecordings();
 	void MarkChanged(int iPattern, int iFromCharacter);
-	void Output(TJBox_UInt8 iNoteNumber, TJBox_UInt8 iVelocity, int iFrame);
 	void FlushOutput();
 	void PublishPatterns();
 	void UpdateUnkept();
@@ -110,11 +110,8 @@ private:
 	TJBox_Float64 fPosition = 0.0;
 	TJBox_Int32 fLength = 0;
 
-	// Notes of the pattern that are sounding, with when they end (fElapsed).
-	bool fPatternSounding[128] = {};
-	TJBox_Float64 fPatternNoteEnd[128] = {};
-	// Notes held on the controller.
-	bool fHeld[128] = {};
+	// Notes sounding; the pattern's end at fElapsed.
+	CSoundingNotes fSounding;
 	// Notes being recorded: where they started in the pattern, when
 	// (fElapsed), and how hard; all into fRecordingPattern.
 	bool fRecordingNote[128] = {};
@@ -123,14 +120,10 @@ private:
 	TJBox_UInt8 fRecordingVelocity[128] = {};
 	int fRecordingPattern = -1;
 
-	// Notes received in this batch, and the notes to send, put in the order
-	// of their frames before they go.
+	// Notes received in this batch, put in the order of their frames.
 	static const int kMaxIncoming = 256;
 	TJBox_NoteEvent fIncoming[kMaxIncoming];
 	int fIncomingCount = 0;
-	static const int kMaxOutput = 1024;
-	TJBox_NoteEvent fOutput[kMaxOutput];
-	int fOutputCount = 0;
 
 	char fScratch[CPattern::kMaxTextLength + 1] = {};
 

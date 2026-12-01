@@ -198,6 +198,28 @@ void TestAControllerWithTheValueOfThePreviousOneArrives() {
 	CHECK(received.fControllers[CControllers::kFirstControl + 1] == 50);
 }
 
+void TestPedalsArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	sender.Controller(64, 127);
+	sender.Controller(11, 99);
+	sender.Controller(68, 127);
+	Run(sender, input, received, 4);
+	CHECK(received.fControllers[CControllers::kSustain] == 127);
+	CHECK(received.fControllers[CControllers::kExpression] == 99);
+	CHECK(received.fControllers[CControllers::kFootSwitch] == 127);
+	// Unplugging puts them off once, but for expression.
+	input.Receive(true, -0.5f, true, -0.5f, false, 0.0f);
+	received.Take(input);
+	CHECK(received.fControllers[CControllers::kSustain] == 0);
+	CHECK(received.fControllers[CControllers::kExpression] == 99);
+	CHECK(received.fControllers[CControllers::kFootSwitch] == 0);
+	input.Receive(true, -0.5f, true, -0.5f, false, 0.0f);
+	CHECK(input.ControllerChangeCount() == 0);
+}
+
 void TestOrdinaryCVOnTheControlInputIsIgnored() {
 	CLiveInput input;
 	input.Receive(false, 0.0f, false, 0.0f, true, 0.5f);
@@ -216,6 +238,7 @@ int main() {
 	TestControllersArrive();
 	TestPitchBendArrivesInFourteenBits();
 	TestAControllerWithTheValueOfThePreviousOneArrives();
+	TestPedalsArrive();
 	TestOrdinaryCVOnTheControlInputIsIgnored();
 
 	return ReportChecks("LiveInput");

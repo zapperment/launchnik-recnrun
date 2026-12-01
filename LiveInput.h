@@ -20,15 +20,19 @@ public:
 	struct TControllerChange {
 		// As numbered in CControllers.
 		int fController;
-		// Pitch bend 0..16383, a switch 0 or 127, the others 0..127.
+		// Pitch bend 0..16383, a switch, sustain and the
+		// foot switch 0 or 127, the others 0..127.
 		int fValue;
 	};
 
 	// Controller numbers on Launchnik's control output.
 	static const int kModWheelNumber = 1;
+	static const int kExpressionNumber = 11;
 	static const int kPitchBendMSBNumber = 14;
 	static const int kAftertouchNumber = 15;
 	static const int kPitchBendLSBNumber = 46;
+	static const int kSustainNumber = 64;
+	static const int kFootSwitchNumber = 68;
 	static const int kNumberChannel = 0;
 	static const int kValueChannel = 1;
 

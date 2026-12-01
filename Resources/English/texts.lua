@@ -30,6 +30,9 @@ texts = {
 	["text_pitch_bend_out"] = "Pitch Bend Out",
 	["text_mod_wheel_out"] = "Mod Wheel Out",
 	["text_channel_aftertouch_out"] = "Channel AT Out",
+	["text_sustain_out"] = "Sustain Out",
+	["text_expression_out"] = "Expression Out",
+	["text_foot_switch_out"] = "Foot Switch Out",
 }
 
 for index = 1, 8 do
