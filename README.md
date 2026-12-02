@@ -20,6 +20,10 @@ The pattern buttons, Remote and the input share the selection: whichever changed
 
 A control surface choosing, with Pattern Select, the pattern that Reason's selection already holds does not win over the input: choose another pattern, or click the pattern button on the panel.
 
+## Nudging early notes
+
+Nobody's timing is perfect. With REC on, a note you strike up to a demisemiquaver (a 32nd note) before the pattern's first bar is recorded as struck on that bar: when the pattern comes round again while you overdub, and when it starts, from the transport, RUN or a clip launched on Launchnik. The note still ends where you let go of the key, so it gets shorter by as much as you were early; one let go before the bar still lasts a 64th note. Only the first bar nudges notes; nothing else is quantised, and controllers are never nudged. You hear every note at once: only what is recorded changes.
+
 ## Building and testing
 
 ```bash
