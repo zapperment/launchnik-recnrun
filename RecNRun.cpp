@@ -422,6 +422,7 @@ void CRecNRun::Render() {
 	for (int i = 0; i < fIncomingCount; ++i) {
 		HandleIncomingNote(fIncoming[i], ticksPerFrame);
 	}
+	HandleEarlyNotes(batchTicks, carryOn);
 
 	if (fRunning && pattern >= 0 && fLength > 0) {
 		PlayPattern(ticksPerFrame);
@@ -447,6 +448,9 @@ void CRecNRun::HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iT
 
 	if (iNote.fVelocity == 0) {
 		fSounding.KeyUp(noteNumber, frame);
+		if (fEarlyNotes.Release(noteNumber, time)) {
+			return;
+		}
 		if (fRecordingNote[noteNumber]) {
 			FinishRecording(noteNumber, time);
 		}
@@ -458,26 +462,94 @@ void CRecNRun::HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iT
 		FinishRecording(noteNumber, time);
 	}
 	fSounding.KeyDown(noteNumber, iNote.fVelocity, frame);
-
-	const int pattern = SelectedPattern();
-	if (!IsRecording() || fPatterns[pattern].IsFull()) {
+	if (!fRec) {
 		return;
 	}
-	if (fRecordingPattern != pattern) {
+
+	const int pattern = SelectedPattern();
+	const bool recording = IsRecording() && !fPatterns[pattern].IsFull();
+	TJBox_Int32 start = 0;
+	if (recording) {
+		start = static_cast<TJBox_Int32>(PatternPosition(offset));
+		if (start < 0) {
+			start = 0;
+		}
+		if (start >= fLength) {
+			start = fLength - 1;
+		}
+	}
+	// With REC on, the note waits in case the pattern's first bar comes
+	// within a demisemiquaver; only if it cannot wait is it recorded now.
+	if (fEarlyNotes.Strike(noteNumber, iNote.fVelocity, time, recording ? pattern : -1, start)) {
+		return;
+	}
+	if (recording) {
+		StartRecording(noteNumber, iNote.fVelocity, start, time, pattern);
+	}
+}
+
+void CRecNRun::StartRecording(int iNoteNumber, int iVelocity, TJBox_Int32 iStart, TJBox_Float64 iStartTime, int iPattern) {
+	if (fRecordingPattern != iPattern) {
 		FinishRecordings();
-		fRecordingPattern = pattern;
+		fRecordingPattern = iPattern;
 	}
-	TJBox_Int32 start = static_cast<TJBox_Int32>(PatternPosition(offset));
-	if (start < 0) {
-		start = 0;
+	fRecordingNote[iNoteNumber] = true;
+	fRecordingStart[iNoteNumber] = iStart;
+	fRecordingStartTime[iNoteNumber] = iStartTime;
+	fRecordingVelocity[iNoteNumber] = static_cast<TJBox_UInt8>(iVelocity);
+}
+
+// The early notes: those struck up to a demisemiquaver before the selected
+// pattern's first bar, if it comes in this batch, are nudged onto it; those
+// that can no longer be are recorded where they were played, if they were
+// struck while recording.
+void CRecNRun::HandleEarlyNotes(TJBox_Float64 iBatchTicks, bool iCarryOn) {
+	const int pattern = SelectedPattern();
+	if (IsRecording()) {
+		// How far into this batch the first bar comes. Just started a hair
+		// past it (a clip launched through the pattern input, on the grid),
+		// it came a little before.
+		const TJBox_Float64 from = PatternPosition(0.0);
+		TJBox_Float64 distance = fLength - from;
+		if (from <= 0.0 || (!iCarryOn && from < CEarlyNotes::kWindow)) {
+			distance = -from;
+		}
+		if (distance < iBatchTicks) {
+			const TJBox_Float64 barTime = fElapsed + distance;
+			const int count = fEarlyNotes.TakeNudged(barTime, fTakenNotes);
+			for (int i = 0; i < count; ++i) {
+				const CEarlyNotes::TNote& note = fTakenNotes[i];
+				if (note.fHeld) {
+					if (!fPatterns[pattern].IsFull()) {
+						StartRecording(note.fNoteNumber, note.fVelocity, 0, barTime, pattern);
+					}
+				}
+				else {
+					TJBox_Float64 length = note.fReleased - barTime;
+					if (length < CEarlyNotes::kMinimumNudgedLength) {
+						length = CEarlyNotes::kMinimumNudgedLength;
+					}
+					AddNote(pattern, 0, length, note.fNoteNumber, note.fVelocity);
+				}
+			}
+		}
 	}
-	if (start >= fLength) {
-		start = fLength - 1;
+
+	const int count = fEarlyNotes.TakeExpired(fElapsed + iBatchTicks, fTakenNotes);
+	for (int i = 0; i < count; ++i) {
+		const CEarlyNotes::TNote& note = fTakenNotes[i];
+		if (note.fPattern < 0) {
+			continue;
+		}
+		const TJBox_Int32 start = static_cast<TJBox_Int32>(note.fPosition);
+		if (note.fHeld && IsRecording() && pattern == note.fPattern) {
+			StartRecording(note.fNoteNumber, note.fVelocity, start, note.fStruck, note.fPattern);
+		}
+		else {
+			const TJBox_Float64 end = note.fHeld ? fElapsed : note.fReleased;
+			AddNote(note.fPattern, start, end - note.fStruck, note.fNoteNumber, note.fVelocity);
+		}
 	}
-	fRecordingNote[noteNumber] = true;
-	fRecordingStart[noteNumber] = start;
-	fRecordingStartTime[noteNumber] = time;
-	fRecordingVelocity[noteNumber] = iNote.fVelocity;
 }
 
 void CRecNRun::PlayPattern(TJBox_Float64 iTicksPerFrame) {
@@ -513,26 +585,34 @@ void CRecNRun::FinishRecording(int iNoteNumber, TJBox_Float64 iEnd) {
 	if (fRecordingPattern < 0 || fRecordingPattern >= kPatternCount) {
 		return;
 	}
-	const TJBox_Int32 start = fRecordingStart[iNoteNumber];
-	TJBox_Int32 length = static_cast<TJBox_Int32>(iEnd - fRecordingStartTime[iNoteNumber] + 0.5);
+	AddNote(fRecordingPattern, fRecordingStart[iNoteNumber], iEnd - fRecordingStartTime[iNoteNumber], iNoteNumber, fRecordingVelocity[iNoteNumber]);
+}
+
+// Adds a note to a pattern, at least a tick long and cut off at the end of
+// the pattern's fourth bar.
+void CRecNRun::AddNote(int iPattern, TJBox_Int32 iStart, TJBox_Float64 iLength, int iNoteNumber, int iVelocity) {
+	if (iPattern < 0 || iPattern >= kPatternCount) {
+		return;
+	}
+	TJBox_Int32 length = static_cast<TJBox_Int32>(iLength + 0.5);
 	if (length < 1) {
 		length = 1;
 	}
-	if (length > fLength - start) {
-		length = fLength - start;
+	if (length > fLength - iStart) {
+		length = fLength - iStart;
 	}
 	if (length < 1) {
 		return;
 	}
-	CPattern& pattern = fPatterns[fRecordingPattern];
+	CPattern& pattern = fPatterns[iPattern];
 	const int textLength = pattern.TextLength();
 	TRecordedNote note;
-	note.fStart = start;
+	note.fStart = iStart;
 	note.fLength = length;
 	note.fNoteNumber = static_cast<TJBox_UInt8>(iNoteNumber);
-	note.fVelocity = fRecordingVelocity[iNoteNumber];
+	note.fVelocity = static_cast<TJBox_UInt8>(iVelocity);
 	if (pattern.Add(note)) {
-		MarkChanged(fRecordingPattern, textLength);
+		MarkChanged(iPattern, textLength);
 	}
 }
 
@@ -546,6 +626,7 @@ void CRecNRun::FinishRecordings() {
 }
 
 void CRecNRun::DropRecordings() {
+	fEarlyNotes.Clear();
 	for (int noteNumber = 0; noteNumber < 128; ++noteNumber) {
 		fRecordingNote[noteNumber] = false;
 	}

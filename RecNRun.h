@@ -5,6 +5,7 @@
 #include "Controllers.h"
 #include "LiveInput.h"
 #include "PatternSelection.h"
+#include "EarlyNotes.h"
 #include "SoundingNotes.h"
 
 // Launchnik Rec'n'Run, a Player that records notes into eight patterns and
@@ -30,6 +31,10 @@
 //
 // The selected pattern is Reason's own or the pattern input's, whichever
 // changed last (CPatternSelection, docs/adr/0002).
+//
+// Notes struck while REC is on wait in CEarlyNotes for a demisemiquaver
+// before they are recorded, so that one struck a hair before the pattern's
+// first bar can be nudged onto it (CONTEXT.md, "Nudge").
 class CRecNRun {
 public:
 	explicit CRecNRun(TJBox_Float64 iSampleRate);
@@ -56,6 +61,9 @@ private:
 	void HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iTicksPerFrame);
 	void PlayPattern(TJBox_Float64 iTicksPerFrame);
 	void FinishRecording(int iNoteNumber, TJBox_Float64 iEnd);
+	void StartRecording(int iNoteNumber, int iVelocity, TJBox_Int32 iStart, TJBox_Float64 iStartTime, int iPattern);
+	void AddNote(int iPattern, TJBox_Int32 iStart, TJBox_Float64 iLength, int iNoteNumber, int iVelocity);
+	void HandleEarlyNotes(TJBox_Float64 iBatchTicks, bool iCarryOn);
 	void FinishRecordings();
 	void DropRecordings();
 	void MarkChanged(int iPattern, int iFromCharacter);
@@ -131,6 +139,9 @@ private:
 	TJBox_Float64 fRecordingStartTime[128] = {};
 	TJBox_UInt8 fRecordingVelocity[128] = {};
 	int fRecordingPattern = -1;
+	// Notes struck while REC is on, not yet recorded (see above).
+	CEarlyNotes fEarlyNotes;
+	CEarlyNotes::TNote fTakenNotes[CEarlyNotes::kMaxNotes];
 
 	// Notes received in this batch, put in the order of their frames.
 	static const int kMaxIncoming = 256;
