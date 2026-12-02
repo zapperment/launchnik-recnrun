@@ -78,6 +78,7 @@ CRecNRun::CRecNRun(TJBox_Float64 iSampleRate) : fSampleRate(iSampleRate) {
 	for (int input = 0; input < 3; ++input) {
 		fLiveInputs[input] = JBox_GetMotherboardObjectRef(kLiveInputPaths[input]);
 	}
+	fPatternInput = JBox_GetMotherboardObjectRef("/cv_inputs/pattern");
 	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
 		fControllerOutputs[controller] = JBox_GetMotherboardObjectRef(kControllerOutputPaths[controller]);
 		// Not a value any output can have, so the first batch writes them.
@@ -239,6 +240,16 @@ void CRecNRun::LoadEverything() {
 	fTransportPlaying = JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fTransport, kJBox_TransportPlaying));
 	fRunning = CanRun() && fTransportPlaying;
 	fPatternIndex = static_cast<TJBox_Int32>(JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPatternIndex));
+	fPatternClicks = static_cast<int>(JBox_LoadMOMPropertyAsNumber(fCustomProperties, kPatternClicksTag));
+	const CPatternSelection::TReason reason = {
+		static_cast<int>(fPatternIndex),
+		JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPatternStartPos),
+		fPatternClicks,
+	};
+	fSelection.Load(reason,
+		JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fPatternInput, kJBox_CVInputConnected)),
+		JBox_LoadMOMPropertyAsNumber(fPatternInput, kJBox_CVInputValue),
+		JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPlayPos));
 	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
 		LoadKeptPattern(pattern, JBox_LoadMOMPropertyByTag(fCustomProperties, kFirstKeptPatternTag + pattern));
 		LoadKeptControllers(pattern, JBox_LoadMOMPropertyByTag(fCustomProperties, kFirstKeptControllersTag + pattern));
@@ -265,6 +276,9 @@ void CRecNRun::HandleDiff(const TJBox_PropertyDiff& iDiff) {
 		// REC keeps its state while the device is off or bypassed.
 		else if (tag == kRecTag) {
 			fRec = JBox_GetBoolean(iDiff.fCurrentValue);
+		}
+		else if (tag == kPatternClicksTag) {
+			fPatternClicks = static_cast<int>(JBox_GetNumber(iDiff.fCurrentValue));
 		}
 		// Each press of RUN starts or pauses the player on its own.
 		else if (tag == kRunTag) {
@@ -356,8 +370,10 @@ void CRecNRun::Render() {
 	const TJBox_Float64 ticksPerFrame = (tempo / 60.0) * kPPQPerCrotchet / fSampleRate;
 	const TJBox_Float64 batchTicks = kBatchFrames * ticksPerFrame;
 	const TJBox_Float64 playPos = JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPlayPos);
-	const TJBox_Float64 patternStart = JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPatternStartPos);
 	const bool followingTransport = fTransportPlaying;
+	fInputChosen = false;
+	UpdateSelection(playPos);
+	const TJBox_Float64 patternStart = fSelection.Start();
 	const int pattern = SelectedPattern();
 	fLength = PatternLength();
 
@@ -366,7 +382,7 @@ void CRecNRun::Render() {
 	// or its pattern clip changed. Otherwise the pattern's notes end, and so
 	// does recording of notes still held.
 	bool carryOn = fRunning && fWasRunning && followingTransport == fWasFollowingTransport &&
-		pattern == fPreviousPattern && patternStart == fPreviousPatternStart;
+		pattern == fPreviousPattern && patternStart == fPreviousPatternStart && !fInputChosen;
 	if (carryOn && followingTransport) {
 		const TJBox_Float64 distance = playPos - (fPreviousPlayPos + fPreviousBatchTicks);
 		carryOn = distance <= kJumpTolerance && distance >= -kJumpTolerance;
@@ -388,7 +404,8 @@ void CRecNRun::Render() {
 
 	// The controllers come before the notes, so that a key let go of as the
 	// pedal comes down is held. A bypassed player holds nothing.
-	fControllers.Advance(fRunning, IsRecording(), pattern, PatternPosition(0.0), fLength, !carryOn);
+	const TJBox_Float64 controllerPosition = PatternPosition(0.0);
+	fControllers.Advance(fRunning, IsRecording(), pattern, controllerPosition < 0.0 ? 0.0 : controllerPosition, fLength, !carryOn);
 	fSounding.SetSustain(!fBypassed && fControllers.GetOutputValue(CControllers::kSustain) > 0);
 
 	// Incoming notes in the order of their frames (insertion sort keeps the
@@ -451,6 +468,9 @@ void CRecNRun::HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iT
 		fRecordingPattern = pattern;
 	}
 	TJBox_Int32 start = static_cast<TJBox_Int32>(PatternPosition(offset));
+	if (start < 0) {
+		start = 0;
+	}
 	if (start >= fLength) {
 		start = fLength - 1;
 	}
@@ -614,7 +634,30 @@ bool CRecNRun::IsRecording() const {
 }
 
 int CRecNRun::SelectedPattern() const {
-	return (fPatternIndex >= 0 && fPatternIndex < kPatternCount) ? static_cast<int>(fPatternIndex) : -1;
+	return fSelection.Selected();
+}
+
+// Reason's selection or the pattern input's, whichever changed last. A
+// pattern the input chooses plays from its first bar from now; while Reason's
+// transport is stopped, from where the transport starts, or, started with
+// RUN, from now.
+void CRecNRun::UpdateSelection(TJBox_Float64 iPlayPos) {
+	const CPatternSelection::TReason reason = {
+		static_cast<int>(fPatternIndex),
+		JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPatternStartPos),
+		fPatternClicks,
+	};
+	const bool chosen = fSelection.Update(reason,
+		JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fPatternInput, kJBox_CVInputConnected)),
+		JBox_LoadMOMPropertyAsNumber(fPatternInput, kJBox_CVInputValue),
+		iPlayPos);
+	if (chosen) {
+		fInputChosen = true;
+		fOwnPosition = 0.0;
+	}
+	if (fSelection.FromInput() && fTransportPlaying && !fWasFollowingTransport) {
+		fSelection.SetInputStart(iPlayPos);
+	}
 }
 
 // Four bars of Reason's time signature, a bar being as many of its beats as
@@ -637,6 +680,11 @@ TJBox_Float64 CRecNRun::PatternPosition(TJBox_Float64 iOffset) const {
 	}
 	const TJBox_Float64 length = static_cast<TJBox_Float64>(fLength);
 	TJBox_Float64 position = fPosition + iOffset;
+	// Just before the first bar of a pattern the pattern input chose, which
+	// starts on the grid: not yet playing, rather than at its end.
+	if (position < 0.0 && position > -CPatternSelection::kStartGrid) {
+		return position;
+	}
 	position -= length * static_cast<TJBox_Float64>(static_cast<long long>(position / length));
 	if (position < 0.0) {
 		position += length;

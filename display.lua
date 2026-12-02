@@ -94,12 +94,16 @@ RecButton_on_tap = function(props, di, gi, cd)
 end
 
 -- A click on a pattern button selects that pattern: Reason's own pattern
--- index, from 0. props: [1] the selected pattern's index, [2] onwards the
--- values for keeping.
-local PATTERN_KEEP_FIRST = 2
+-- index, from 0. It also counts the click, so that a click on the pattern
+-- Reason already holds wins over the pattern input (docs/adr/0002).
+-- props: [1] the selected pattern's index, [2] the click count, [3] onwards
+-- the values for keeping.
+local PATTERN_KEEP_FIRST = 3
+local CLICK_COUNT_STEPS = 128
 
 local function select_pattern(props, index)
-	return click_result(props, PATTERN_KEEP_FIRST, { [1] = index }, true, "text_select_pattern")
+	local changes = { [1] = index, [2] = (props[2] + 1) % CLICK_COUNT_STEPS }
+	return click_result(props, PATTERN_KEEP_FIRST, changes, true, "text_select_pattern")
 end
 
 local function pattern_gesture(tap_handler)

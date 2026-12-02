@@ -2,13 +2,14 @@ format_version = "3.0"
 
 -- Vocabulary follows CONTEXT.md.
 --
--- The selected pattern is Reason's own /transport/pattern_index (see
--- `patterns` below), so the device has no property of its own for it.
+-- Reason's own selection is /transport/pattern_index (see `patterns`
+-- below); the pattern input's is held by the realtime code (docs/adr/0002).
 --
 -- Property tags, as used by Tags.h:
 --   ON:                                    1
 --   RUN, pressed (a change either way is one press):  2
 --   REC:                                   3
+--   pattern button clicks, counted:        4
 --   film strip frame of the pattern buttons:  10
 --   film strip frame of the RUN button:       11
 --   film strip frame of the REC button:       12
@@ -60,6 +61,17 @@ local document_properties = {
 		persistence = "none",
 		ui_name = jbox.ui_text("text_rec"),
 		ui_type = jbox.ui_selector{ jbox.ui_text("text_off_value"), jbox.ui_text("text_on_value") },
+	},
+	-- Counts clicks on the pattern buttons, round and round, so that the
+	-- realtime code notices a click on the pattern Reason already holds,
+	-- which wins over the pattern input all the same (docs/adr/0002).
+	pattern_clicks = jbox.number{
+		property_tag = 4,
+		default = 0,
+		steps = 128,
+		persistence = "none",
+		ui_name = jbox.ui_text("text_pattern_clicks"),
+		ui_type = jbox.ui_linear{ min = 0, max = 127, units = { { decimals = 0 } } },
 	},
 }
 
@@ -210,6 +222,8 @@ cv_inputs = {
 	live_gate = jbox.cv_input{ ui_name = jbox.ui_text("text_live_gate_in") },
 	live_note = jbox.cv_input{ ui_name = jbox.ui_text("text_live_note_in") },
 	live_control = jbox.cv_input{ ui_name = jbox.ui_text("text_live_control_in") },
+	-- The pattern input (PatternSelection.h).
+	pattern = jbox.cv_input{ ui_name = jbox.ui_text("text_pattern_select_in") },
 }
 
 -- The controller outputs, one for each controller.

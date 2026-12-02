@@ -4,6 +4,7 @@
 #include "Pattern.h"
 #include "Controllers.h"
 #include "LiveInput.h"
+#include "PatternSelection.h"
 #include "SoundingNotes.h"
 
 // Launchnik Rec'n'Run, a Player that records notes into eight patterns and
@@ -26,6 +27,9 @@
 // handled like those of a keyboard, controllers go to CControllers, which
 // drives the controller outputs. What its sustain output emits holds the notes
 // of CSoundingNotes (see docs/adr/0001).
+//
+// The selected pattern is Reason's own or the pattern input's, whichever
+// changed last (CPatternSelection, docs/adr/0002).
 class CRecNRun {
 public:
 	explicit CRecNRun(TJBox_Float64 iSampleRate);
@@ -44,6 +48,7 @@ private:
 	void LoadKeptPattern(int iPattern, TJBox_Value iValue);
 	void LoadKeptControllers(int iPattern, TJBox_Value iValue);
 	void ReceiveLiveInputs();
+	void UpdateSelection(TJBox_Float64 iPlayPos);
 	void UpdateControllerTexts();
 	void PublishControllers();
 	void WriteControllerOutputs();
@@ -73,6 +78,7 @@ private:
 	TJBox_PropertyRef fPartProperties[kPatternCount][kPartCount];
 	TJBox_PropertyRef fControllerPartProperties[kPatternCount][kControllerPartCount];
 	TJBox_ObjectRef fLiveInputs[3];
+	TJBox_ObjectRef fPatternInput;
 	TJBox_ObjectRef fControllerOutputs[CControllers::kControllerCount];
 
 	const TJBox_Float64 fSampleRate;
@@ -83,7 +89,11 @@ private:
 	bool fRec = false;
 	bool fTransportPlaying = false;
 	bool fBypassed = false;
+	// Reason's selection as the diffs bring it; which pattern is selected is
+	// fSelection's to say.
 	TJBox_Int32 fPatternIndex = 0;
+	int fPatternClicks = 0;
+	CPatternSelection fSelection;
 
 	// The patterns as held here, and how much of each one's text is kept.
 	CPattern fPatterns[kPatternCount];
@@ -104,6 +114,8 @@ private:
 	TJBox_Float64 fPreviousBatchTicks = 0.0;
 	TJBox_Float64 fPreviousPatternStart = 0.0;
 	int fPreviousPattern = -1;
+	// Whether the pattern input chose a pattern in this batch.
+	bool fInputChosen = false;
 	// While running without Reason's transport: the position in the pattern
 	// at the start of this batch. Otherwise it follows the play position.
 	TJBox_Float64 fOwnPosition = 0.0;

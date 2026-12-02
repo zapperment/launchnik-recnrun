@@ -6,6 +6,7 @@
 const TJBox_Tag kOnTag = 1;
 const TJBox_Tag kRunTag = 2;
 const TJBox_Tag kRecTag = 3;
+const TJBox_Tag kPatternClicksTag = 4;
 const TJBox_Tag kPatternLightFrameTag = 10;
 const TJBox_Tag kRunLightFrameTag = 11;
 const TJBox_Tag kRecLightFrameTag = 12;

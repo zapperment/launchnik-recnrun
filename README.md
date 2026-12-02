@@ -12,6 +12,14 @@ The **sustain pedal** also holds notes, since most instruments have no CV input 
 
 The controls and switches are also Remote items, `Control 1` to `Control 8` and `Switch 1` to `Switch 8`, for a keyboard assigned to Rec'n'Run directly.
 
+## Pattern Select CV In
+
+Connect a Launchnik CV output in pattern mode to the **Pattern Select** input in the CV In section of the back panel, and launching a clip on Launchnik selects Rec'n'Run's pattern: stopping the track, or a clip with no pattern, selects none. Any other CV works too, read like a Combinator's pattern selection: 0 for no pattern, then patterns 1 to 8 in eight even steps up to 1.
+
+The pattern buttons, Remote and the input share the selection: whichever changed last wins, as on Reason's Drum Sequencer. A pattern the input selects plays from its first bar from that moment (on the nearest demisemiquaver), so that a recording starts where the clip was launched; while the transport is stopped, from where it starts. Unplugging the input leaves its pattern playing until something else selects one. With a cable in the input, a song opens with the pattern Launchnik is set to, not the one selected in Reason (see [0002](docs/adr/0002-the-pattern-input-keeps-its-own-selection.md)).
+
+A control surface choosing, with Pattern Select, the pattern that Reason's selection already holds does not win over the input: choose another pattern, or click the pattern button on the panel.
+
 ## Building and testing
 
 ```bash

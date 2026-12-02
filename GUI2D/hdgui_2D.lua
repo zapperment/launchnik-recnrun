@@ -88,7 +88,7 @@ for pattern = 1, 8 do
 		display_height_pixels = 180,
 		draw_function = "Transparent_Draw",
 		gesture_function = "PatternButton" .. pattern .. "_Gesture",
-		values = with_keep_values({ "/transport/pattern_index" }),
+		values = with_keep_values({ "/transport/pattern_index", "/custom_properties/pattern_clicks" }),
 	})
 end
 
@@ -126,6 +126,10 @@ for _, kind in ipairs({ "gate", "note", "control" }) do
 		socket = "/cv_inputs/live_" .. kind,
 	})
 end
+table.insert(back_widgets, jbox.cv_input_socket{
+	graphics = { node = "pattern" },
+	socket = "/cv_inputs/pattern",
+})
 for _, name in ipairs({ "pitch_bend", "mod_wheel", "channel_aftertouch", "sustain", "expression", "foot_switch" }) do
 	table.insert(back_widgets, jbox.cv_output_socket{
 		graphics = { node = name },
