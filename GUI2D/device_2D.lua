@@ -105,6 +105,9 @@ local OUTPUT_LEFT = 828
 local OUTPUT_TOP = 1291
 local OUTPUT_PITCH = 250
 local ROW_PITCH = 200
+-- The pattern input, in the CV In section right of the controller outputs,
+-- level with the controls.
+local PATTERN_INPUT_LEFT = 2855
 for index, kind in ipairs({ "gate", "note", "control" }) do
 	back["live_" .. kind] = {
 		offset = { LIVE_LEFT, LIVE_TOP + ROW_PITCH * (index - 1) },
@@ -117,6 +120,10 @@ for index, name in ipairs({ "pitch_bend", "mod_wheel", "channel_aftertouch", "su
 		{ path = "SharedCVJack", frames = 3 },
 	}
 end
+back.pattern = {
+	offset = { PATTERN_INPUT_LEFT, OUTPUT_TOP + ROW_PITCH },
+	{ path = "SharedCVJack", frames = 3 },
+}
 for row, kind in ipairs({ "control", "switch" }) do
 	for index = 1, 8 do
 		back[kind .. "_" .. index] = {
