@@ -7,16 +7,19 @@ panel_type = "note_player"
 -- The pattern buttons are one film strip, frame 0 with none lit and frames 1
 -- to 8 with that one lit, with a transparent click area on top of each
 -- button. The buttons are 100 pixels apart.
-local PATTERN_LEFT = 2094
+local PATTERN_LEFT = 2169
 local PATTERN_TOP = 29
 local PATTERN_PITCH = 100
 
--- The RUN and REC buttons are film strips with an inactive frame, each with
--- a transparent click area on top.
-local RUN_LEFT = 1661
-local RUN_TOP = 25
-local REC_LEFT = 1443
-local REC_TOP = 25
+-- The REC, RUN and KEEP buttons are film strips with an inactive frame, each
+-- with a transparent click area on top, 218 pixels apart. The patch browser,
+-- these buttons, the pattern buttons and the logo are evenly spaced: 153 or
+-- 154 pixels between what is drawn of them.
+local BUTTON_TOP = 25
+local BUTTON_PITCH = 218
+local REC_LEFT = 1368
+local RUN_LEFT = REC_LEFT + BUTTON_PITCH
+local KEEP_LEFT = RUN_LEFT + BUTTON_PITCH
 
 front = {
 	Bg = {
@@ -43,19 +46,27 @@ front = {
 		{ path = "Button_Player_On_2frames", frames = 2 },
 	},
 	RecLight = {
-		offset = { REC_LEFT, REC_TOP },
+		offset = { REC_LEFT, BUTTON_TOP },
 		{ path = "Button_Player_Rec_3frames", frames = 3 },
 	},
 	RecClick = {
-		offset = { REC_LEFT + 10, REC_TOP + 10 },
+		offset = { REC_LEFT + 10, BUTTON_TOP + 10 },
 		{ size = { 210, 215 } },
 	},
 	RunLight = {
-		offset = { RUN_LEFT, RUN_TOP },
+		offset = { RUN_LEFT, BUTTON_TOP },
 		{ path = "Button_Player_Run_3frames", frames = 3 },
 	},
 	RunClick = {
-		offset = { RUN_LEFT + 10, RUN_TOP + 10 },
+		offset = { RUN_LEFT + 10, BUTTON_TOP + 10 },
+		{ size = { 210, 215 } },
+	},
+	KeepLight = {
+		offset = { KEEP_LEFT, BUTTON_TOP },
+		{ path = "Button_Player_Keep_3frames", frames = 3 },
+	},
+	KeepClick = {
+		offset = { KEEP_LEFT + 10, BUTTON_TOP + 10 },
 		{ size = { 210, 215 } },
 	},
 	PatternLights = {
@@ -63,7 +74,7 @@ front = {
 		{ path = "Button_Player_Pattern_9frames", frames = 9 },
 	},
 	PatternLabel = {
-		offset = { 2401, 232 },
+		offset = { PATTERN_LEFT + 307, 232 },
 		{ path = "Label_Pattern_1frame" },
 	},
 	Logo = {

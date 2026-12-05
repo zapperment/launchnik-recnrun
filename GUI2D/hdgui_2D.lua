@@ -75,6 +75,19 @@ local front_widgets = {
 		values = with_keep_values({ "/custom_properties/run", "/custom_properties/on", "/environment/player_bypassed" }),
 	},
 	jbox.sequence_meter{
+		graphics = { node = "KeepLight" },
+		value = "/custom_properties/keep_light_frame",
+	},
+	jbox.custom_display{
+		graphics = { node = "KeepClick" },
+		background = "transparent",
+		display_width_pixels = 210,
+		display_height_pixels = 215,
+		draw_function = "Transparent_Draw",
+		gesture_function = "KeepButton_Gesture",
+		values = with_keep_values({}),
+	},
+	jbox.sequence_meter{
 		graphics = { node = "PatternLights" },
 		value = "/custom_properties/pattern_light_frame",
 	},

@@ -7,6 +7,8 @@ namespace {
 
 const TJBox_Float64 kPPQPerCrotchet = 15360.0;
 const int kBatchFrames = 64;
+// How long KEEP stays lit, and unlit, while it flashes.
+const TJBox_Float64 kKeepFlashSeconds = 0.25;
 const int kBarsPerPattern = 4;
 // A play position further than this from where the previous batch ended is a
 // jump (a semiquaver, as in Launchnik).
@@ -853,5 +855,24 @@ void CRecNRun::UpdateLights() {
 	if (recLightFrame != fRecLightFrame) {
 		fRecLightFrame = recLightFrame;
 		JBox_StoreMOMPropertyAsNumber(fCustomProperties, kRecLightFrameTag, recLightFrame);
+	}
+
+	// While anything is not yet kept, KEEP flashes: lit first, then changing
+	// every quarter of a second, whatever the transport or the device does.
+	int keepLightFrame = kButtonFrameInactive;
+	if (fUnkeptBits > 0) {
+		const TJBox_Float64 framesPerChange = kKeepFlashSeconds * fSampleRate;
+		keepLightFrame = fKeepFlashFrames < framesPerChange ? kButtonFrameLit : kButtonFrameUnlit;
+		fKeepFlashFrames += kBatchFrames;
+		if (fKeepFlashFrames >= 2.0 * framesPerChange) {
+			fKeepFlashFrames -= 2.0 * framesPerChange;
+		}
+	}
+	else {
+		fKeepFlashFrames = 0.0;
+	}
+	if (keepLightFrame != fKeepLightFrame) {
+		fKeepLightFrame = keepLightFrame;
+		JBox_StoreMOMPropertyAsNumber(fCustomProperties, kKeepLightFrameTag, keepLightFrame);
 	}
 }

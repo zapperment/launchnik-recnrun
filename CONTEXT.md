@@ -64,7 +64,11 @@ The player's on/off button. While it is off the device passes on the notes it re
 _Avoid_: Bypass, power
 
 **Keep**:
-To copy everything recorded so far, in all eight **patterns**, into the device's saved state, so that it is saved with the song and the **patch**. Every click on **REC**, **RUN** or a pattern button keeps, unless nothing new was recorded; a control surface cannot. Each keep is one undo step, so undo takes back the last take, together with anything recorded since that is not yet kept.
+To copy everything recorded so far, in all eight **patterns**, into the device's saved state, so that it is saved with the song and the **patch**. Every click on **KEEP**, **REC**, **RUN** or a pattern button keeps, unless nothing new was recorded; a click on **ON** does not, and neither can a control surface or Launchnik, so a take recorded through Launchnik is lost when the song is saved without a click on the panel. Each keep is one undo step, so undo takes back the last take, together with anything recorded since that is not yet kept.
+_Avoid_: Save, commit
+
+**KEEP**:
+The button beside **RUN** that shows whether anything recorded is not yet **kept**, and keeps it when clicked. It flashes from the moment anything is recorded, also while recording goes on, lit first and then changing every quarter of a second, whatever the transport does, and looks inactive while everything is kept. It works whether the device is on, off or bypassed. Every click that keeps, on KEEP or another button, stops the flashing, which starts again as soon as anything more is recorded. Not available to a control surface.
 _Avoid_: Save, commit
 
 **Patch**:

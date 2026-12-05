@@ -146,6 +146,15 @@ local realtime_properties = {
 		ui_name = jbox.ui_text("text_rec_light_frame"),
 		ui_type = jbox.ui_linear{ min = 0, max = 2, units = { { decimals = 0 } } },
 	},
+	-- 0 unlit, 1 lit, 2 inactive (while everything is kept); flashes
+	-- between 0 and 1 while anything is not yet kept.
+	keep_light_frame = jbox.number{
+		property_tag = 14,
+		default = 2,
+		steps = 3,
+		ui_name = jbox.ui_text("text_keep_light_frame"),
+		ui_type = jbox.ui_linear{ min = 0, max = 2, units = { { decimals = 0 } } },
+	},
 	-- Bit n - 1 is set while pattern n has notes not yet kept.
 	unkept = jbox.number{
 		property_tag = 13,
