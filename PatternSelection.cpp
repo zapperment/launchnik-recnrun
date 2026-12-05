@@ -46,6 +46,12 @@ void CPatternSelection::SetInputStart(double iPlayPos) {
 	fInputStart = static_cast<double>(static_cast<long long>(iPlayPos / kStartGrid + (iPlayPos < 0.0 ? -0.5 : 0.5))) * kStartGrid;
 }
 
+void CPatternSelection::Relaunch(double iPlayPos) {
+	fInputPattern = Selected();
+	fFromInput = true;
+	SetInputStart(iPlayPos);
+}
+
 int CPatternSelection::Selected() const {
 	const int index = fFromInput ? fInputPattern : fReason.fIndex;
 	return (index >= 0 && index < kPatternCount) ? index : -1;

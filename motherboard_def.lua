@@ -8,7 +8,7 @@ format_version = "3.0"
 -- Property tags, as used by Tags.h:
 --   ON:                                    1
 --   RUN, pressed (a change either way is one press):  2
---   REC:                                   3
+--   REC, pressed (a change either way is one press):  3
 --   pattern button clicks, counted:        4
 --   film strip frame of the pattern buttons:  10
 --   film strip frame of the RUN button:       11
@@ -54,7 +54,11 @@ local document_properties = {
 		ui_name = jbox.ui_text("text_run"),
 		ui_type = jbox.ui_selector{ jbox.ui_text("text_off_value"), jbox.ui_text("text_on_value") },
 	},
-	-- Kept while the device is off or bypassed, when REC is inactive.
+	-- Like RUN, this only carries presses of the REC button: each change,
+	-- either way, is one press. Whether REC is on is the realtime code's to
+	-- decide, since Launchnik's record messages switch it too, and a press
+	-- also ends a recording Launchnik started. Kept while the device is off
+	-- or bypassed, when REC is inactive.
 	rec = jbox.boolean{
 		property_tag = 3,
 		default = false,

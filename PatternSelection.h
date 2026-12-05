@@ -42,6 +42,11 @@ public:
 	// Sets where the pattern input's pattern starts: iPlayPos on the grid.
 	void SetInputStart(double iPlayPos);
 
+	// Launchnik's record message: the selected pattern plays from its first
+	// bar from iPlayPos on the grid, as if the pattern input had just chosen
+	// it. A later change of either selection wins as usual.
+	void Relaunch(double iPlayPos);
+
 	bool FromInput() const { return fFromInput; }
 	// The selected pattern, 0 to 7, or -1 for none.
 	int Selected() const;

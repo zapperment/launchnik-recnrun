@@ -220,6 +220,40 @@ void TestPedalsArrive() {
 	CHECK(input.ControllerChangeCount() == 0);
 }
 
+// Sends batches until a record message arrives; returns it, or none.
+CLiveInput::ERecordMessage NextRecordMessage(CSender& ioSender, CLiveInput& ioInput) {
+	for (int i = 0; i < 4; ++i) {
+		ioSender.Send(ioInput);
+		if (ioInput.RecordMessage() != CLiveInput::kNoRecordMessage) {
+			return ioInput.RecordMessage();
+		}
+	}
+	return CLiveInput::kNoRecordMessage;
+}
+
+void TestRecordMessagesArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	sender.Controller(CLiveInput::kRecordNumber, 64);
+	CHECK(NextRecordMessage(sender, input) == CLiveInput::kRecordArmed);
+	sender.Controller(CLiveInput::kRecordNumber, 127);
+	CHECK(NextRecordMessage(sender, input) == CLiveInput::kRecord);
+	sender.Controller(CLiveInput::kRecordNumber, 0);
+	CHECK(NextRecordMessage(sender, input) == CLiveInput::kRecordStop);
+	// Nothing more arrives, and a record message is no controller.
+	CHECK(NextRecordMessage(sender, input) == CLiveInput::kNoRecordMessage);
+	CHECK(input.ControllerChangeCount() == 0);
+	// Unplugging stops recording, once.
+	sender.Controller(CLiveInput::kRecordNumber, 127);
+	CHECK(NextRecordMessage(sender, input) == CLiveInput::kRecord);
+	input.Receive(true, -0.5f, true, -0.5f, false, 0.0f);
+	CHECK(input.RecordMessage() == CLiveInput::kRecordStop);
+	input.Receive(true, -0.5f, true, -0.5f, false, 0.0f);
+	CHECK(input.RecordMessage() == CLiveInput::kNoRecordMessage);
+}
+
 void TestOrdinaryCVOnTheControlInputIsIgnored() {
 	CLiveInput input;
 	input.Receive(false, 0.0f, false, 0.0f, true, 0.5f);
@@ -239,6 +273,7 @@ int main() {
 	TestPitchBendArrivesInFourteenBits();
 	TestAControllerWithTheValueOfThePreviousOneArrives();
 	TestPedalsArrive();
+	TestRecordMessagesArrive();
 	TestOrdinaryCVOnTheControlInputIsIgnored();
 
 	return ReportChecks("LiveInput");

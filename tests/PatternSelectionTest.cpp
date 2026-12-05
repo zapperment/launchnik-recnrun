@@ -135,6 +135,32 @@ void TestBothInOneBatch() {
 	CHECK(selection.Selected() == 1);
 }
 
+void TestRelaunch() {
+	// Reason's selection, pattern 3: relaunched, it starts on the grid and is
+	// no longer Reason's to place.
+	CPatternSelection selection;
+	selection.Load(TReason{ 2, 0.0, 0 }, false, 0.0, 0.0);
+	selection.Relaunch(61500.0);
+	CHECK(selection.Selected() == 2);
+	CHECK(selection.Start() == 61440.0);
+	// The same input step and Reason's unchanged selection change nothing.
+	CHECK(!selection.Update(TReason{ 2, 0.0, 0 }, false, 0.0, 70000.0));
+	CHECK(selection.Start() == 61440.0);
+	// The pattern input's own pattern, relaunched.
+	selection.Update(TReason{ 2, 0.0, 0 }, true, Launchnik(5), 80000.0);
+	selection.Relaunch(122880.0);
+	CHECK(selection.Selected() == 4);
+	CHECK(selection.Start() == 122880.0);
+	CHECK(!selection.Update(TReason{ 2, 0.0, 0 }, true, Launchnik(5), 130000.0));
+	// No pattern stays none.
+	selection.Update(TReason{ 2, 0.0, 0 }, true, Launchnik(0), 140000.0);
+	selection.Relaunch(150000.0);
+	CHECK(selection.Selected() == -1);
+	// A click wins afterwards.
+	selection.Update(TReason{ 2, 0.0, 1 }, true, Launchnik(0), 160000.0);
+	CHECK(selection.Selected() == 2);
+}
+
 } // namespace
 
 int main() {
@@ -145,5 +171,6 @@ int main() {
 	TestPlugging();
 	TestStartOnTheGrid();
 	TestBothInOneBatch();
+	TestRelaunch();
 	return ReportChecks("PatternSelection");
 }
