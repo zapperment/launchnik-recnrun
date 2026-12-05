@@ -13,6 +13,7 @@ texts = {
 	["text_pattern_light_frame"] = "Pattern Light",
 	["text_run_light_frame"] = "Run Light",
 	["text_rec_light_frame"] = "Rec Light",
+	["text_keep_light_frame"] = "Keep Light",
 	["text_select_pattern"] = "Select Pattern",
 	["text_keep_recording"] = "Keep Recording",
 	["text_unkept"] = "Unkept Patterns",

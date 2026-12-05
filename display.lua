@@ -5,7 +5,7 @@ format_version = "1.0"
 Transparent_Draw = function(props, di, dr)
 end
 
--- Every click on REC, RUN or a pattern button also keeps what has been
+-- Every click on KEEP, REC, RUN or a pattern button keeps what has been
 -- recorded (see CONTEXT.md). Each of their displays lists its own values
 -- first, then the values for keeping, as hdgui_2D.lua builds them:
 --   unkept (bit n - 1 set while pattern n has notes not yet kept),
@@ -91,6 +91,18 @@ end
 
 RecButton_on_tap = function(props, di, gi, cd)
 	return button_click(props, "text_rec")
+end
+
+-- A click on KEEP only keeps, also while the device is off or bypassed, and
+-- does nothing while everything is kept. props: the values for keeping.
+local KEEP_BUTTON_KEEP_FIRST = 1
+
+KeepButton_Gesture = function(props, di, gsp)
+	return { custom_data = {}, handlers = { on_tap = "KeepButton_on_tap" } }
+end
+
+KeepButton_on_tap = function(props, di, gi, cd)
+	return click_result(props, KEEP_BUTTON_KEEP_FIRST, {}, false, "text_keep_recording")
 end
 
 -- A click on a pattern button selects that pattern: Reason's own pattern

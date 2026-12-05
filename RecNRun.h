@@ -184,6 +184,9 @@ private:
 	int fPatternLightFrame = -1;
 	int fRunLightFrame = -1;
 	int fRecLightFrame = -1;
+	int fKeepLightFrame = -1;
 	int fUnkeptBits = -1;
+	// Frames since KEEP started flashing, less whole flashes (lit and unlit).
+	TJBox_Float64 fKeepFlashFrames = 0.0;
 	TJBox_Int32 fWrittenPatternLength = -1;
 };
