@@ -31,7 +31,8 @@ CLiveInput::CLiveInput()
 	fValue(0),
 	fPitchBendLSB(0),
 	fNoteCount(0),
-	fChangeCount(0)
+	fChangeCount(0),
+	fRecordMessage(kNoRecordMessage)
 {
 	for (bool& held : fPolyHeld) {
 		held = false;
@@ -64,6 +65,7 @@ void CLiveInput::AddChange(int iController, int iValue) {
 void CLiveInput::Receive(bool iGateConnected, float iGate, bool iNoteConnected, float iNote, bool iControlConnected, float iControl) {
 	fNoteCount = 0;
 	fChangeCount = 0;
+	fRecordMessage = kNoRecordMessage;
 
 	// Poly CV needs both cables, each with its own handshake; a cable that is
 	// unplugged or not negative needs the handshake again.
@@ -150,10 +152,12 @@ void CLiveInput::ReceiveMono(bool iGateConnected, float iGate, bool iNoteConnect
 void CLiveInput::ReceiveControl(bool iConnected, float iControl) {
 	if (!iConnected || iControl >= 0.0f) {
 		fPolyControl.reset_note_handshake();
-		// Unplugging puts the pedals that are on or off off.
+		// Unplugging puts the pedals that are on or off off, and stops
+		// recording.
 		if (fControlValid) {
 			AddChange(CControllers::kSustain, 0);
 			AddChange(CControllers::kFootSwitch, 0);
+			fRecordMessage = kRecordStop;
 		}
 		fControlValid = false;
 		return;
@@ -184,6 +188,10 @@ void CLiveInput::ReceiveControl(bool iConnected, float iControl) {
 }
 
 void CLiveInput::ApplyController(int iNumber, int iValue) {
+	if (iNumber == kRecordNumber) {
+		fRecordMessage = iValue < 32 ? kRecordStop : (iValue < 96 ? kRecordArmed : kRecord);
+		return;
+	}
 	if (iNumber == kPitchBendLSBNumber) {
 		// Applied with the most significant bits, which come next.
 		fPitchBendLSB = iValue;

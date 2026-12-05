@@ -32,6 +32,10 @@
 // The selected pattern is Reason's own or the pattern input's, whichever
 // changed last (CPatternSelection, docs/adr/0002).
 //
+// Launchnik's record messages arrive on the control input (CLiveInput):
+// armed, record and stop. They switch REC beside the REC button, whichever
+// changed last winning (CONTEXT.md, "Record message").
+//
 // Notes struck while REC is on wait in CEarlyNotes for a demisemiquaver
 // before they are recorded, so that one struck a hair before the pattern's
 // first bar can be nudged onto it (CONTEXT.md, "Nudge").
@@ -54,6 +58,7 @@ private:
 	void LoadKeptControllers(int iPattern, TJBox_Value iValue);
 	void ReceiveLiveInputs();
 	void UpdateSelection(TJBox_Float64 iPlayPos);
+	void HandleRecordMessage(TJBox_Float64 iPlayPos);
 	void UpdateControllerTexts();
 	void PublishControllers();
 	void WriteControllerOutputs();
@@ -73,6 +78,8 @@ private:
 	void UpdatePatternLengths();
 	void UpdateLights();
 	bool CanRun() const;
+	bool IsRecOn() const;
+	bool HoldsEarlyNotes() const;
 	bool IsRecording() const;
 	int SelectedPattern() const;
 	TJBox_Int32 PatternLength() const;
@@ -94,7 +101,16 @@ private:
 	bool fLoaded = false;
 	bool fOn = true;
 	bool fRunning = false;
+	// REC as switched with the REC button, which is a press, and as
+	// Launchnik's record messages switch it; the last change wins.
 	bool fRec = false;
+	enum ELaunchnikRec {
+		kLaunchnikRecOff,
+		kLaunchnikRecArmed,
+		kLaunchnikRecOn
+	};
+	ELaunchnikRec fLaunchnikRec = kLaunchnikRecOff;
+	CLiveInput::ERecordMessage fRecordMessage = CLiveInput::kNoRecordMessage;
 	bool fTransportPlaying = false;
 	bool fBypassed = false;
 	// Reason's selection as the diffs bring it; which pattern is selected is

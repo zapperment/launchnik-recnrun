@@ -33,8 +33,19 @@ public:
 	static const int kPitchBendLSBNumber = 46;
 	static const int kSustainNumber = 64;
 	static const int kFootSwitchNumber = 68;
+	// Launchnik's record message (see Launchnik's ADR 0014): 0 stop, 64
+	// armed, 127 record.
+	static const int kRecordNumber = 102;
 	static const int kNumberChannel = 0;
 	static const int kValueChannel = 1;
+
+	// What a record message asks for.
+	enum ERecordMessage {
+		kNoRecordMessage = -1,
+		kRecordStop = 0,
+		kRecordArmed = 1,
+		kRecord = 2
+	};
 
 	CLiveInput();
 
@@ -46,6 +57,9 @@ public:
 	const TNote& Note(int iIndex) const { return fNotes[iIndex]; }
 	int ControllerChangeCount() const { return fChangeCount; }
 	const TControllerChange& ControllerChange(int iIndex) const { return fChanges[iIndex]; }
+	// The last record message in the batch; unplugging the control input is a
+	// stop.
+	ERecordMessage RecordMessage() const { return fRecordMessage; }
 
 private:
 	void AddNote(int iNoteNumber, int iVelocity);
@@ -77,4 +91,5 @@ private:
 	static const int kMaxChanges = 32;
 	TControllerChange fChanges[kMaxChanges];
 	int fChangeCount;
+	ERecordMessage fRecordMessage;
 };

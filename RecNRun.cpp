@@ -139,6 +139,7 @@ void CRecNRun::ReceiveLiveInputs() {
 		values[input] = static_cast<float>(JBox_LoadMOMPropertyAsNumber(fLiveInputs[input], kJBox_CVInputValue));
 	}
 	fLiveInput.Receive(connected[0], values[0], connected[1], values[1], connected[2], values[2]);
+	fRecordMessage = fLiveInput.RecordMessage();
 	for (int i = 0; i < fLiveInput.NoteCount() && fIncomingCount < kMaxIncoming; ++i) {
 		TJBox_NoteEvent& event = fIncoming[fIncomingCount++];
 		event.fNoteNumber = fLiveInput.Note(i).fNoteNumber;
@@ -235,7 +236,8 @@ void CRecNRun::LoadKeptControllers(int iPattern, TJBox_Value iValue) {
 
 void CRecNRun::LoadEverything() {
 	fOn = JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fCustomProperties, kOnTag));
-	fRec = JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fCustomProperties, kRecTag));
+	// Never saved, so a song never opens while recording.
+	fRec = false;
 	fBypassed = JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fEnvironment, kJBox_EnvironmentPlayerBypassed));
 	fTransportPlaying = JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fTransport, kJBox_TransportPlaying));
 	fRunning = CanRun() && fTransportPlaying;
@@ -273,9 +275,19 @@ void CRecNRun::HandleDiff(const TJBox_PropertyDiff& iDiff) {
 			fOn = JBox_GetBoolean(iDiff.fCurrentValue);
 			fRunning = CanRun() && fTransportPlaying;
 		}
-		// REC keeps its state while the device is off or bypassed.
+		// Each press of REC switches it on, or, if it is on or armed, off,
+		// whether the button or Launchnik switched it on. While the device
+		// is off or bypassed, REC is inactive and keeps its state.
 		else if (tag == kRecTag) {
-			fRec = JBox_GetBoolean(iDiff.fCurrentValue);
+			if (CanRun()) {
+				if (fRec || fLaunchnikRec != kLaunchnikRecOff) {
+					fRec = false;
+					fLaunchnikRec = kLaunchnikRecOff;
+				}
+				else {
+					fRec = true;
+				}
+			}
 		}
 		else if (tag == kPatternClicksTag) {
 			fPatternClicks = static_cast<int>(JBox_GetNumber(iDiff.fCurrentValue));
@@ -373,6 +385,7 @@ void CRecNRun::Render() {
 	const bool followingTransport = fTransportPlaying;
 	fInputChosen = false;
 	UpdateSelection(playPos);
+	HandleRecordMessage(playPos);
 	const TJBox_Float64 patternStart = fSelection.Start();
 	const int pattern = SelectedPattern();
 	fLength = PatternLength();
@@ -462,7 +475,7 @@ void CRecNRun::HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iT
 		FinishRecording(noteNumber, time);
 	}
 	fSounding.KeyDown(noteNumber, iNote.fVelocity, frame);
-	if (!fRec) {
+	if (!HoldsEarlyNotes()) {
 		return;
 	}
 
@@ -478,7 +491,7 @@ void CRecNRun::HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iT
 			start = fLength - 1;
 		}
 	}
-	// With REC on, the note waits in case the pattern's first bar comes
+	// With REC on or armed, the note waits in case the pattern's first bar comes
 	// within a demisemiquaver; only if it cannot wait is it recorded now.
 	if (fEarlyNotes.Strike(noteNumber, iNote.fVelocity, time, recording ? pattern : -1, start)) {
 		return;
@@ -710,8 +723,44 @@ bool CRecNRun::CanRun() const {
 	return fOn && !fBypassed;
 }
 
+bool CRecNRun::IsRecOn() const {
+	return fRec || fLaunchnikRec == kLaunchnikRecOn;
+}
+
+// Notes struck while REC is on, or armed by Launchnik, wait to be nudged.
+bool CRecNRun::HoldsEarlyNotes() const {
+	return IsRecOn() || fLaunchnikRec == kLaunchnikRecArmed;
+}
+
 bool CRecNRun::IsRecording() const {
-	return fRunning && fRec && SelectedPattern() >= 0 && fLength > 0;
+	return fRunning && IsRecOn() && SelectedPattern() >= 0 && fLength > 0;
+}
+
+// Launchnik's record message, ignored while the device is off or bypassed.
+// Record plays the selected pattern from its first bar from now, on the grid,
+// running the device if it is not; notes struck while armed are nudged onto
+// that bar. Stop switches off only what Launchnik switched on.
+void CRecNRun::HandleRecordMessage(TJBox_Float64 iPlayPos) {
+	if (fRecordMessage == CLiveInput::kNoRecordMessage || !CanRun()) {
+		return;
+	}
+	switch (fRecordMessage) {
+		case CLiveInput::kRecordStop:
+			fLaunchnikRec = kLaunchnikRecOff;
+			break;
+		case CLiveInput::kRecordArmed:
+			fLaunchnikRec = kLaunchnikRecArmed;
+			break;
+		case CLiveInput::kRecord:
+			fLaunchnikRec = kLaunchnikRecOn;
+			fRunning = true;
+			fSelection.Relaunch(fTransportPlaying ? iPlayPos : 0.0);
+			fInputChosen = true;
+			fOwnPosition = 0.0;
+			break;
+		default:
+			break;
+	}
 }
 
 int CRecNRun::SelectedPattern() const {
@@ -788,7 +837,19 @@ void CRecNRun::UpdateLights() {
 		JBox_StoreMOMPropertyAsNumber(fCustomProperties, kRunLightFrameTag, runLightFrame);
 	}
 
-	const int recLightFrame = !CanRun() ? kButtonFrameInactive : (fRec ? kButtonFrameLit : kButtonFrameUnlit);
+	// Armed by Launchnik, REC flashes: lit for the first quaver of every
+	// crotchet, as Launchnik's lights flash.
+	int recLightFrame = kButtonFrameUnlit;
+	if (!CanRun()) {
+		recLightFrame = kButtonFrameInactive;
+	}
+	else if (IsRecOn()) {
+		recLightFrame = kButtonFrameLit;
+	}
+	else if (fLaunchnikRec == kLaunchnikRecArmed) {
+		const TJBox_Float64 inCrotchet = fElapsed - kPPQPerCrotchet * static_cast<TJBox_Float64>(static_cast<long long>(fElapsed / kPPQPerCrotchet));
+		recLightFrame = inCrotchet < kPPQPerCrotchet / 2.0 ? kButtonFrameLit : kButtonFrameUnlit;
+	}
 	if (recLightFrame != fRecLightFrame) {
 		fRecLightFrame = recLightFrame;
 		JBox_StoreMOMPropertyAsNumber(fCustomProperties, kRecLightFrameTag, recLightFrame);
