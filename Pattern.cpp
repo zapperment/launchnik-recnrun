@@ -91,6 +91,62 @@ bool CPattern::Add(const TRecordedNote& iNote) {
 	return true;
 }
 
+void CPattern::Quantise(TJBox_Int32 iGrid, TJBox_Int32 iLength) {
+	if (iGrid <= 0 || iLength <= 0) {
+		return;
+	}
+	int count = 0;
+	for (int i = 0; i < fNoteCount; ++i) {
+		TRecordedNote note = fNotes[i];
+		if (note.fStart < iLength) {
+			TJBox_Int32 start = (note.fStart + iGrid / 2) / iGrid * iGrid;
+			if (start >= iLength) {
+				start = 0;
+			}
+			note.fStart = start;
+			if (note.fLength > iLength - start) {
+				note.fLength = iLength - start;
+			}
+		}
+		// A note of the same pitch that starts at the same place already
+		// takes this one in.
+		bool merged = false;
+		for (int j = 0; j < count && !merged; ++j) {
+			TRecordedNote& other = fNotes[j];
+			if (other.fNoteNumber == note.fNoteNumber && other.fStart == note.fStart) {
+				if (note.fVelocity > other.fVelocity) {
+					other.fVelocity = note.fVelocity;
+				}
+				if (note.fLength > other.fLength) {
+					other.fLength = note.fLength;
+				}
+				merged = true;
+			}
+		}
+		if (!merged) {
+			fNotes[count] = note;
+			++count;
+		}
+	}
+	fNoteCount = count;
+	Encode();
+}
+
+void CPattern::Encode() {
+	if (fNoteCount == 0) {
+		fTextLength = 0;
+		fText[0] = 0;
+		return;
+	}
+	fText[0] = kFormatVersion;
+	fTextLength = 1;
+	for (int i = 0; i < fNoteCount; ++i) {
+		EncodeNote(fNotes[i], fText + fTextLength);
+		fTextLength += kNoteTextLength;
+	}
+	fText[fTextLength] = 0;
+}
+
 bool CPattern::StartsWith(const char iText[], int iLength) const {
 	if (iLength > fTextLength) {
 		return false;

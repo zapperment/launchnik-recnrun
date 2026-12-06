@@ -43,6 +43,9 @@ public:
 	// Launchnik's clear message (see Launchnik's ADR 0014): 0 for none,
 	// 1..8 for the pattern to erase, followed by 0.
 	static const int kClearNumber = 104;
+	// Launchnik's quantise message (see Launchnik's ADR 0018): 0 for none,
+	// 1..8 for the pattern to quantise, followed by 0.
+	static const int kQuantiseNumber = 105;
 	static const int kNumberChannel = 0;
 	static const int kValueChannel = 1;
 
@@ -74,6 +77,9 @@ public:
 	// The pattern, 0..7, that the clear message of the last batch asks to
 	// erase, or -1 if there was none.
 	int PatternToClear() const { return fPatternToClear; }
+	// The pattern, 0..7, that the quantise message of the last batch asks to
+	// quantise, or -1 if there was none.
+	int PatternToQuantise() const { return fPatternToQuantise; }
 
 private:
 	void AddNote(int iNoteNumber, int iVelocity);
@@ -113,4 +119,6 @@ private:
 	int fDuplicateDestination;
 	int fClearValue;
 	int fPatternToClear;
+	int fQuantiseValue;
+	int fPatternToQuantise;
 };

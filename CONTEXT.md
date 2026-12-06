@@ -5,7 +5,7 @@ A Player rack extension for Reason that records notes into **patterns** and play
 ## Language
 
 **Pattern**:
-One of eight note sequences held in the device, each four bars long in Reason's current time signature. These are Reason's own player patterns, but the device has no sequencer track, so there is no pattern lane to choose them from: it is meant to be controlled from Launchnik. When Reason's play position jumps, the pattern carries on from the matching place. Its bars count from bar 1 of the song when a pattern button chose it, and from the moment the **pattern input** chose it. Holds about 1,000 notes, each with its exact position, note number, velocity and length; nothing is quantised. It also holds the **controllers** played into it, in demisemiquaver steps, which it plays back through the **controller outputs**, not to the instrument, as a player can only send notes. A step keeps the average of a pitch bend, mod wheel, aftertouch or control, and a switch as on if it was on at any moment during the step; the sustain pedal is held in finer steps (see **sustain**). A controller never moved in a pattern takes no room, and however much is played, a pattern never runs out of room for controllers.
+One of eight note sequences held in the device, each four bars long in Reason's current time signature. These are Reason's own player patterns, but the device has no sequencer track, so there is no pattern lane to choose them from: it is meant to be controlled from Launchnik. When Reason's play position jumps, the pattern carries on from the matching place. Its bars count from bar 1 of the song when a pattern button chose it, and from the moment the **pattern input** chose it. Holds about 1,000 notes, each with its exact position, note number, velocity and length; nothing is quantised, unless a **quantise message** asks for it. It also holds the **controllers** played into it, in demisemiquaver steps, which it plays back through the **controller outputs**, not to the instrument, as a player can only send notes. A step keeps the average of a pitch bend, mod wheel, aftertouch or control, and a switch as on if it was on at any moment during the step; the sustain pedal is held in finer steps (see **sustain**). A controller never moved in a pattern takes no room, and however much is played, a pattern never runs out of room for controllers.
 _Avoid_: Clip (that is Launchnik's word for what a launch button holds), slot
 
 **Selected pattern**:
@@ -26,6 +26,10 @@ _Avoid_: Copy message, duplicate command
 **Clear message**:
 What Launchnik sends on its control output to the **live inputs** when its clear mode clears one of its clips, while that track's output A is in Launchnik's Rec'n'Run mode: a **pattern**. At once, the device empties it, notes and **controllers**, everything recorded so far included, whether or not it is **kept**. It does so whether the device is on, off or bypassed, **running** or not. If the pattern is playing, the notes it sounds end; if **REC** records into it, recording carries on into the empty pattern. **KEEP** flashes unless the kept pattern was empty already. Undoing the clear in Reason does not bring the notes back; undoing the next **keep** does.
 _Avoid_: Erase message, delete message, clear command
+
+**Quantise message**:
+What Launchnik sends on its control output to the **live inputs** when its quantise mode picks one of its clips, alone or with its scene, while that track's output A is in Launchnik's Rec'n'Run mode: a **pattern**. At once, the device moves the start of every note of that pattern to the nearest semiquaver, counted from the pattern's first beat; a note exactly halfway moves later. A note keeps its length, so its end moves with it, and one that now runs past the end of the fourth bar is cut off there. A note that would move onto the end of the pattern moves onto its first beat instead. Two notes of the same pitch that end up on the same semiquaver become one, with the higher velocity and the longer length. Each press of the sustain pedal in the pattern moves the same way, as a whole, so it keeps its length; presses that then overlap become one. Other **controllers** are left as they are. It is done once, to what the pattern holds at that moment, everything recorded so far included, whether or not it is **kept**; what is recorded afterwards is not quantised until the next quantise message. It does so whether the device is on, off or bypassed, **running** or not. If the pattern is playing, the notes it sounds end and the quantised pattern plays on from the same place; if **REC** records into it, recording carries on on top of it. **KEEP** flashes unless nothing moved. Undoing the quantise in Reason does not bring the old timing back; undoing the next **keep** does.
+_Avoid_: Quantise command, input quantise (nothing is quantised as it is recorded)
 
 **Armed**:
 Said of REC between Launchnik's armed and its record or stop. Nothing is recorded, but notes struck meanwhile wait, as with REC on, so that one struck a hair before recording starts is **nudged** onto the first bar. REC flashes.
@@ -57,7 +61,7 @@ _Avoid_: CV outs, control outputs (Launchnik's control output is a live output)
 
 **Nudge**:
 What REC does with a note struck up to a demisemiquaver before the **selected pattern**'s first bar: it records the note as struck on that bar, whether the pattern comes round again while overdubbing or starts there, by the transport, by **RUN** or through the **pattern input**, which may only be known at that moment. A nudged note still ends where its key was let go, so it is shorter by as much as it was early; one let go before the bar still lasts a hemidemisemiquaver. A note struck while REC is on but the device is not yet recording counts too, and so does one struck while REC is **armed**. Only the first bar nudges, not other bars nor the moment REC is switched on, and **controllers** are never nudged. You hear every note at once; the nudge only changes what is recorded.
-_Avoid_: Quantise (nothing else is quantised), snap
+_Avoid_: Quantise (that is what the **quantise message** does, to a whole pattern), snap
 
 **Running**:
 Said of the device while it plays the **selected pattern**. It starts and stops with Reason's transport, every time, and **RUN** starts or pauses it on its own. It is not saved: a song always opens with the device not running. While the device is off or bypassed it is not running and ignores **RUN**.
@@ -76,7 +80,7 @@ To copy everything recorded so far, in all eight **patterns**, into the device's
 _Avoid_: Save, commit
 
 **KEEP**:
-The button beside **RUN** that shows whether anything recorded is not yet **kept**, and keeps it when clicked. It flashes from the moment anything is recorded or copied by a **duplicate message**, or anything kept is erased by a **clear message**, also while recording goes on, lit first and then changing every quarter of a second, whatever the transport does, and looks inactive while everything is kept. It works whether the device is on, off or bypassed. Every click that keeps, on KEEP or another button, stops the flashing, which starts again as soon as anything more is recorded. Not available to a control surface.
+The button beside **RUN** that shows whether anything recorded is not yet **kept**, and keeps it when clicked. It flashes from the moment anything is recorded or copied by a **duplicate message**, or anything kept is erased by a **clear message** or moved by a **quantise message**, also while recording goes on, lit first and then changing every quarter of a second, whatever the transport does, and looks inactive while everything is kept. It works whether the device is on, off or bypassed. Every click that keeps, on KEEP or another button, stops the flashing, which starts again as soon as anything more is recorded. Not available to a control surface.
 _Avoid_: Save, commit
 
 **Patch**:
@@ -84,4 +88,4 @@ The device settings saved in a `.repatch` file and loaded with the patch browser
 
 ## Relationships
 
-- **Launchnik** selects the **selected pattern** through the **pattern input**, switches **REC** with **record messages**, passes on notes and **controllers** to be recorded through the **live inputs**, and copies **patterns** with **duplicate messages**.
+- **Launchnik** selects the **selected pattern** through the **pattern input**, switches **REC** with **record messages**, passes on notes and **controllers** to be recorded through the **live inputs**, copies **patterns** with **duplicate messages**, erases them with **clear messages** and quantises them with **quantise messages**.

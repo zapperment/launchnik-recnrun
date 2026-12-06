@@ -423,6 +423,9 @@ void CRecNRun::Render() {
 	if (fLiveInput.PatternToClear() >= 0) {
 		ClearPattern(fLiveInput.PatternToClear(), pattern);
 	}
+	if (fLiveInput.PatternToQuantise() >= 0) {
+		QuantisePattern(fLiveInput.PatternToQuantise(), pattern);
+	}
 
 	// The controllers come before the notes, so that a key let go of as the
 	// pedal comes down is held. A bypassed player holds nothing.
@@ -488,6 +491,26 @@ void CRecNRun::ClearPattern(int iPattern, int iSelected) {
 	BeforeReplacing(iPattern, iSelected);
 	fPatterns[iPattern].Clear();
 	fControllers.Clear(iPattern);
+	AfterReplacing(iPattern);
+}
+
+// Moves the notes of iPattern, and its presses of the sustain pedal, onto the
+// nearest semiquaver, what is not yet kept included (see CPattern::Quantise()
+// and CControllers::QuantiseSustain()). If it is the selected pattern,
+// iSelected, the notes it sounds end and the quantised pattern plays on from
+// the same place. Unlike a copy or a clear, notes being recorded into it go
+// on as they are: they are recorded where they were played, once they end.
+// KEEP flashes unless nothing moved.
+void CRecNRun::QuantisePattern(int iPattern, int iSelected) {
+	if (iPattern < 0 || iPattern >= kPatternCount || fLength <= 0) {
+		return;
+	}
+	if (iPattern == iSelected || iPattern == fPreviousPattern) {
+		fSounding.EndPatternNotes();
+	}
+	const TJBox_Int32 semiquaver = static_cast<TJBox_Int32>(kPPQPerCrotchet / 4.0);
+	fPatterns[iPattern].Quantise(semiquaver, fLength);
+	fControllers.QuantiseSustain(iPattern, fLength, semiquaver);
 	AfterReplacing(iPattern);
 }
 
