@@ -417,6 +417,101 @@ void TestControllersKeepTheirLetters() {
 
 } // namespace
 
+// Sets a pattern's sustain steps from a string, one character a step from
+// iFrom: '#' on, '.' off, ' ' nothing.
+void SetSustain(CControllers& ioControllers, int iPattern, int iFrom, const char* iSteps) {
+	for (int i = 0; iSteps[i] != 0; ++i) {
+		const int value = iSteps[i] == '#' ? 127 : (iSteps[i] == '.' ? 0 : -1);
+		ioControllers.SetStep(iPattern, CControllers::kSustain, iFrom + i, value);
+	}
+}
+
+bool HasSustain(const CControllers& iControllers, int iPattern, int iFrom, const char* iSteps) {
+	for (int i = 0; iSteps[i] != 0; ++i) {
+		const int value = iSteps[i] == '#' ? 127 : (iSteps[i] == '.' ? 0 : -1);
+		if (iControllers.GetStep(iPattern, CControllers::kSustain, iFrom + i) != value) {
+			return false;
+		}
+	}
+	return true;
+}
+
+int SustainStepsHolding(const CControllers& iControllers, int iPattern) {
+	int count = 0;
+	for (int step = 0; step < CControllers::kSustainStepCount; ++step) {
+		if (iControllers.GetStep(iPattern, CControllers::kSustain, step) >= 0) {
+			++count;
+		}
+	}
+	return count;
+}
+
+void TestQuantisingMovesThePressesOfTheSustainPedal() {
+	// Four bars of 4/4: a sustain step is a 128th note, so a semiquaver is
+	// eight steps.
+	const double length = kLength;
+	const double semiquaver = 3840.0;
+	CControllers controllers;
+	// A press that went down in step 18 and was let go in step 30, one that
+	// went down in step 37 and was let go in step 41, and a tap in step 61.
+	SetSustain(controllers, 2, 18, ".###########.");
+	SetSustain(controllers, 2, 37, ".###.");
+	SetSustain(controllers, 2, 61, ".");
+	// Another controller, and another pattern, are left as they are.
+	controllers.SetStep(2, CControllers::kModWheel, 5, 64);
+	SetSustain(controllers, 3, 18, ".###.");
+	controllers.TakeChanged(2);
+	controllers.QuantiseSustain(2, length, semiquaver);
+	CHECK(controllers.TakeChanged(2));
+	// The pedal goes down where the steps that are on begin, 19, 38 and the
+	// tap's 61, and moves to 16, 40 and 64; each press keeps its length.
+	CHECK(HasSustain(controllers, 2, 15, ".###########."));
+	CHECK(HasSustain(controllers, 2, 39, ".###."));
+	CHECK(HasSustain(controllers, 2, 64, "."));
+	CHECK(SustainStepsHolding(controllers, 2) == 13 + 5 + 1);
+	CHECK(controllers.GetStep(2, CControllers::kModWheel, 5) == 64);
+	CHECK(HasSustain(controllers, 3, 18, ".###."));
+	// Quantising again changes nothing.
+	controllers.QuantiseSustain(2, length, semiquaver);
+	CHECK(!controllers.TakeChanged(2));
+}
+
+void TestQuantisedPressesThatOverlapBecomeOne() {
+	CControllers controllers;
+	// Let go of and pressed again in the same step, 28: the first press
+	// moves from 20 to 24, exactly halfway, the second from 29 to 32, where
+	// the first is still down, so they become one.
+	SetSustain(controllers, 0, 19, ".########.##.");
+	controllers.QuantiseSustain(0, kLength, 3840.0);
+	CHECK(HasSustain(controllers, 0, 22, " .##########. "));
+	CHECK(SustainStepsHolding(controllers, 0) == 12);
+	// Presses that do not overlap once moved stay apart: from 15 to 16, and
+	// from 22 to 24.
+	CControllers apart;
+	SetSustain(apart, 0, 14, ".#####.");
+	SetSustain(apart, 0, 21, ".##.");
+	apart.QuantiseSustain(0, kLength, 3840.0);
+	CHECK(HasSustain(apart, 0, 14, " .#####. .##. "));
+	CHECK(SustainStepsHolding(apart, 0) == 11);
+}
+
+void TestAPressAtTheEndMovesToTheStartOrIsCutOff() {
+	CControllers controllers;
+	// Goes down in step 509, three steps before the end: it moves to the
+	// start, where its last step lies beyond the steps that hold something.
+	SetSustain(controllers, 0, 508, ".##.");
+	controllers.QuantiseSustain(0, kLength, 3840.0);
+	CHECK(HasSustain(controllers, 0, 0, "##."));
+	CHECK(SustainStepsHolding(controllers, 0) == 3);
+	// Goes down in step 501 and is held to the end: it moves to 504 and is
+	// cut off there.
+	CControllers held;
+	SetSustain(held, 0, 500, ".###########");
+	held.QuantiseSustain(0, kLength, 3840.0);
+	CHECK(HasSustain(held, 0, 503, ".########"));
+	CHECK(SustainStepsHolding(held, 0) == 9);
+}
+
 int main() {
 	TestNewDeviceHoldsNothing();
 	TestLiveValuesReachTheOutputsWhileNotRunning();
@@ -441,6 +536,9 @@ int main() {
 	TestALivePedalThatIsDownKeepsItsOutput();
 	TestAPedalSentAsItIsWasNotMoved();
 	TestControllersKeepTheirLetters();
+	TestQuantisingMovesThePressesOfTheSustainPedal();
+	TestQuantisedPressesThatOverlapBecomeOne();
+	TestAPressAtTheEndMovesToTheStartOrIsCutOff();
 
 	return ReportChecks("Controllers");
 }

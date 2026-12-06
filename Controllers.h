@@ -94,6 +94,18 @@ public:
 	bool Load(int iPattern, const char iText[], int iLength);
 	void Clear(int iPattern);
 
+	// Moves every press of the sustain pedal in a pattern iLength ticks long
+	// so that the pedal goes down on the nearest multiple of iGrid ticks, a
+	// press exactly halfway to the later one, and one that would go down at
+	// the end of the pattern at its start instead. A press keeps its
+	// length, but is cut off at the end of the pattern; presses that then
+	// overlap become one. A press is a stretch of steps that are on, with the
+	// step in which the pedal went down and the one in which it was let go,
+	// if they are off; the pedal goes down where the steps that are on begin.
+	// A step that is off between steps that hold nothing is a press of its
+	// own. The other controllers are left as they are.
+	void QuantiseSustain(int iPattern, double iLength, double iGrid);
+
 	// Whether a pattern's controllers changed since this was last asked.
 	bool TakeChanged(int iPattern);
 

@@ -38,6 +38,15 @@ public:
 	// Adds a note at the end, unless the pattern is full.
 	bool Add(const TRecordedNote& iNote);
 
+	// Moves the start of every note that starts within the first iLength
+	// ticks to the nearest multiple of iGrid, a note exactly halfway to the
+	// later one; one that would move onto iLength moves onto 0 instead. A
+	// note keeps its length, but is cut off at iLength. Notes of the same
+	// pitch that end up starting together become one, with the higher
+	// velocity and the longer length. The notes keep their order, so a
+	// pattern that was quantised already keeps its text.
+	void Quantise(TJBox_Int32 iGrid, TJBox_Int32 iLength);
+
 	bool IsFull() const { return fNoteCount >= kMaxNotes; }
 	int NoteCount() const { return fNoteCount; }
 	const TRecordedNote& Note(int iIndex) const { return fNotes[iIndex]; }
@@ -48,6 +57,8 @@ public:
 	bool StartsWith(const char iText[], int iLength) const;
 
 private:
+	void Encode();
+
 	TRecordedNote fNotes[kMaxNotes];
 	int fNoteCount = 0;
 	char fText[kMaxTextLength + 1] = {};

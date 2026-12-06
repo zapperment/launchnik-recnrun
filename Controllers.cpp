@@ -254,6 +254,67 @@ double CControllers::GetOutput(int iController) const {
 	return value / 127.0;
 }
 
+void CControllers::QuantiseSustain(int iPattern, double iLength, double iGrid) {
+	if (iPattern < 0 || iPattern >= kPatternCount || iLength <= 0.0 || iGrid <= 0.0) {
+		return;
+	}
+	const short* steps = fSustainSteps[iPattern];
+	short moved[kSustainStepCount];
+	for (int step = 0; step < kSustainStepCount; ++step) {
+		moved[step] = -1;
+	}
+	const double stepLength = iLength / kSustainStepCount;
+	int step = 0;
+	while (step < kSustainStepCount) {
+		int first = step;
+		int last = step;
+		int down = step;
+		if (steps[step] == 127) {
+			while (last + 1 < kSustainStepCount && steps[last + 1] == 127) {
+				++last;
+			}
+			step = last + 1;
+			if (first > 0 && steps[first - 1] == 0) {
+				--first;
+			}
+			if (last + 1 < kSustainStepCount && steps[last + 1] == 0) {
+				++last;
+			}
+		}
+		else {
+			const bool tap = steps[step] == 0 && (step == 0 || steps[step - 1] != 127) && (step + 1 == kSustainStepCount || steps[step + 1] != 127);
+			++step;
+			if (!tap) {
+				continue;
+			}
+		}
+		// Where the pedal goes down, and where it goes down once quantised.
+		double target = static_cast<int>(down * stepLength / iGrid + 0.5) * iGrid;
+		if (target >= iLength) {
+			target = 0.0;
+		}
+		int targetStep = static_cast<int>(target / stepLength + 0.5);
+		if (targetStep >= kSustainStepCount) {
+			targetStep = 0;
+		}
+		const int shift = targetStep - down;
+		for (int from = first; from <= last; ++from) {
+			const int to = from + shift;
+			// On wins over off, and off over nothing, so overlapping presses
+			// become one.
+			if (to >= 0 && to < kSustainStepCount && steps[from] > moved[to]) {
+				moved[to] = steps[from];
+			}
+		}
+	}
+	for (int at = 0; at < kSustainStepCount; ++at) {
+		if (fSustainSteps[iPattern][at] != moved[at]) {
+			fSustainSteps[iPattern][at] = moved[at];
+			fChanged[iPattern] = true;
+		}
+	}
+}
+
 int CControllers::GetStep(int iPattern, int iController, int iStep) const {
 	if (iPattern < 0 || iPattern >= kPatternCount || iController < 0 || iController >= kControllerCount || iStep < 0 || iStep >= StepCount(iController)) {
 		return -1;

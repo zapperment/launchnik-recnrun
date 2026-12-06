@@ -38,9 +38,17 @@ Connected in the same way, clearing a clip of that track in Launchnik's clear mo
 
 KEEP flashes if the pattern had been kept, so click it before you save the song. Undoing the clear in Reason brings Launchnik's clip back, but not Rec'n'Run's notes; undoing the keep after it does.
 
+## Quantising patterns
+
+Connected in the same way, picking a clip of that track in Launchnik's quantise mode, alone or with its scene, tells Rec'n'Run to quantise the pattern of the clip's row: the start of every note moves to the nearest semiquaver, counted from the pattern's first beat, and so does every press of the sustain pedal. Notes and presses keep their length; other controllers stay as they are. A note exactly halfway between two semiquavers moves to the later one, and one in the last half semiquaver of the fourth bar moves onto the first beat. A note that now runs past the end of the pattern is cut off there. Two notes of the same pitch that land on the same semiquaver become one, with the higher velocity and the longer length; presses of the pedal that now overlap become one too.
+
+Rec'n'Run quantises at once, whether it is on, off or bypassed, running or not, and only once: everything recorded so far, kept or not, but nothing you record afterwards, until the next quantise. If the pattern is playing, its notes end and it plays on, quantised, from the same place; if REC records into it, recording carries on.
+
+KEEP flashes if anything moved, so click it before you save the song. Undoing the quantise in Reason does not bring the old timing back; undoing the keep after it does.
+
 ## Nudging early notes
 
-Nobody's timing is perfect. With REC on, a note you strike up to a demisemiquaver (a 32nd note) before the pattern's first bar is recorded as struck on that bar: when the pattern comes round again while you overdub, and when it starts, from the transport, RUN or a clip launched on Launchnik. The note still ends where you let go of the key, so it gets shorter by as much as you were early; one let go before the bar still lasts a 64th note. Only the first bar nudges notes; nothing else is quantised, and controllers are never nudged. You hear every note at once: only what is recorded changes.
+Nobody's timing is perfect. With REC on, a note you strike up to a demisemiquaver (a 32nd note) before the pattern's first bar is recorded as struck on that bar: when the pattern comes round again while you overdub, and when it starts, from the transport, RUN or a clip launched on Launchnik. The note still ends where you let go of the key, so it gets shorter by as much as you were early; one let go before the bar still lasts a 64th note. Only the first bar nudges notes, and controllers are never nudged; nothing else is quantised as it is recorded. You hear every note at once: only what is recorded changes.
 
 ## Building and testing
 

@@ -342,6 +342,43 @@ void TestClearMessagesArrive() {
 	CHECK(NextClear(sender, input) == 7);
 }
 
+int NextQuantise(CSender& ioSender, CLiveInput& ioInput) {
+	for (int i = 0; i < 4; ++i) {
+		ioSender.Send(ioInput);
+		if (ioInput.PatternToQuantise() >= 0) {
+			return ioInput.PatternToQuantise();
+		}
+	}
+	return -1;
+}
+
+void TestQuantiseMessagesArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	// The pattern to quantise: pattern 3.
+	sender.Controller(CLiveInput::kQuantiseNumber, 3);
+	CHECK(NextQuantise(sender, input) == 2);
+	CHECK(input.PatternToClear() == -1);
+	CHECK(input.DuplicateSource() == -1);
+	// It is followed by 0, so the same quantise again arrives again.
+	sender.Controller(CLiveInput::kQuantiseNumber, 0);
+	CHECK(NextQuantise(sender, input) == -1);
+	sender.Controller(CLiveInput::kQuantiseNumber, 3);
+	CHECK(NextQuantise(sender, input) == 2);
+	CHECK(input.ControllerChangeCount() == 0);
+	// Values above 8 are ignored; the first and the last pattern arrive.
+	sender.Controller(CLiveInput::kQuantiseNumber, 0);
+	sender.Send(input);
+	sender.Controller(CLiveInput::kQuantiseNumber, 9);
+	CHECK(NextQuantise(sender, input) == -1);
+	sender.Controller(CLiveInput::kQuantiseNumber, 1);
+	CHECK(NextQuantise(sender, input) == 0);
+	sender.Controller(CLiveInput::kQuantiseNumber, 8);
+	CHECK(NextQuantise(sender, input) == 7);
+}
+
 void TestOrdinaryCVOnTheControlInputIsIgnored() {
 	CLiveInput input;
 	input.Receive(false, 0.0f, false, 0.0f, true, 0.5f);
@@ -363,6 +400,7 @@ int main() {
 	TestPedalsArrive();
 	TestDuplicateMessagesArrive();
 	TestClearMessagesArrive();
+	TestQuantiseMessagesArrive();
 	TestRecordMessagesArrive();
 	TestOrdinaryCVOnTheControlInputIsIgnored();
 

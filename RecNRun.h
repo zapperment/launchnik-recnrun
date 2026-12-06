@@ -65,6 +65,7 @@ private:
 	void HandleRecordMessage(TJBox_Float64 iPlayPos);
 	void CopyPattern(int iSource, int iDestination, int iSelected);
 	void ClearPattern(int iPattern, int iSelected);
+	void QuantisePattern(int iPattern, int iSelected);
 	// What copying onto a pattern and clearing it have in common: before,
 	// ending what it sounds and restarting what is recorded into it; after,
 	// working out what of it is kept.
