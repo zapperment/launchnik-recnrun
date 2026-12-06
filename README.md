@@ -26,6 +26,12 @@ Press RECORD on Launchnik, or Record on a Launchpad Pro [MK3], and pick a clip o
 
 What Launchnik records is kept, like anything else recorded, only with the next click on KEEP, REC, RUN or a pattern button. KEEP flashes while anything recorded is not yet kept: click it before you save the song, or the take is lost.
 
+## Duplicating patterns
+
+Set output A of a Launchnik track to Rec'n'Run mode, with the top position of its switch, connect it to the Pattern Select input and the track's live outputs to the live inputs. Each launch button of the track then plays the pattern of its row, pattern 1 in row 1 and so on. When you duplicate a clip of that track onto another of its launch buttons, or a scene, Launchnik tells Rec'n'Run through the control cable to copy the source's pattern onto the destination's: notes and controllers, everything recorded so far, kept or not. What the destination held is replaced. Rec'n'Run copies at once, whether it is on, off or bypassed, running or not; if the destination is playing, the copy plays on from the same place, and if REC records into it, recording carries on on top of the copy.
+
+The copy is not kept yet: KEEP flashes, so click it before you save the song. Undoing the duplicate in Reason does not take Rec'n'Run's copy back; undoing the keep after it does.
+
 ## Nudging early notes
 
 Nobody's timing is perfect. With REC on, a note you strike up to a demisemiquaver (a 32nd note) before the pattern's first bar is recorded as struck on that bar: when the pattern comes round again while you overdub, and when it starts, from the transport, RUN or a clip launched on Launchnik. The note still ends where you let go of the key, so it gets shorter by as much as you were early; one let go before the bar still lasts a 64th note. Only the first bar nudges notes; nothing else is quantised, and controllers are never nudged. You hear every note at once: only what is recorded changes.

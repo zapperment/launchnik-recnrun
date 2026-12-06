@@ -36,6 +36,10 @@
 // armed, record and stop. They switch REC beside the REC button, whichever
 // changed last winning (CONTEXT.md, "Record message").
 //
+// Launchnik's duplicate messages arrive there too: each makes one pattern an
+// exact copy of another, notes and controllers, at once, whatever the device
+// is doing (CONTEXT.md, "Duplicate message").
+//
 // Notes struck while REC is on wait in CEarlyNotes for a demisemiquaver
 // before they are recorded, so that one struck a hair before the pattern's
 // first bar can be nudged onto it (CONTEXT.md, "Nudge").
@@ -59,6 +63,7 @@ private:
 	void ReceiveLiveInputs();
 	void UpdateSelection(TJBox_Float64 iPlayPos);
 	void HandleRecordMessage(TJBox_Float64 iPlayPos);
+	void CopyPattern(int iSource, int iDestination, int iSelected);
 	void UpdateControllerTexts();
 	void PublishControllers();
 	void WriteControllerOutputs();
