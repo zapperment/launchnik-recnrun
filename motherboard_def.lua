@@ -1,4 +1,4 @@
-format_version = "3.0"
+format_version = "4.0"
 
 -- Vocabulary follows CONTEXT.md.
 --

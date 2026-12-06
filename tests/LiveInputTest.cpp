@@ -254,6 +254,51 @@ void TestRecordMessagesArrive() {
 	CHECK(input.RecordMessage() == CLiveInput::kNoRecordMessage);
 }
 
+// Sends batches until a duplicate message arrives; returns 8 times its
+// source plus its destination, or -1.
+int NextDuplicate(CSender& ioSender, CLiveInput& ioInput) {
+	for (int i = 0; i < 4; ++i) {
+		ioSender.Send(ioInput);
+		if (ioInput.DuplicateSource() >= 0) {
+			return 8 * ioInput.DuplicateSource() + ioInput.DuplicateDestination();
+		}
+	}
+	return -1;
+}
+
+void TestDuplicateMessagesArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	// 8 times the source pattern less 8, plus the destination pattern:
+	// pattern 6 onto pattern 2.
+	sender.Controller(CLiveInput::kDuplicateNumber, 5 * 8 + 2);
+	CHECK(NextDuplicate(sender, input) == 8 * 5 + 1);
+	// It is followed by 0, which asks for nothing, so the same copy again
+	// arrives again.
+	sender.Controller(CLiveInput::kDuplicateNumber, 0);
+	CHECK(NextDuplicate(sender, input) == -1);
+	sender.Controller(CLiveInput::kDuplicateNumber, 5 * 8 + 2);
+	CHECK(NextDuplicate(sender, input) == 8 * 5 + 1);
+	CHECK(input.ControllerChangeCount() == 0);
+	// The same value after another controller asks for nothing more.
+	sender.Controller(CLiveInput::kModWheelNumber, 42);
+	sender.Send(input);
+	sender.Controller(CLiveInput::kDuplicateNumber, 5 * 8 + 2);
+	CHECK(NextDuplicate(sender, input) == -1);
+	// Values above 64 are ignored.
+	sender.Controller(CLiveInput::kDuplicateNumber, 0);
+	sender.Send(input);
+	sender.Controller(CLiveInput::kDuplicateNumber, 65);
+	CHECK(NextDuplicate(sender, input) == -1);
+	// Pattern 1 onto pattern 8, the first and the last.
+	sender.Controller(CLiveInput::kDuplicateNumber, 8);
+	CHECK(NextDuplicate(sender, input) == 7);
+	sender.Controller(CLiveInput::kDuplicateNumber, 64);
+	CHECK(NextDuplicate(sender, input) == 8 * 7 + 7);
+}
+
 void TestOrdinaryCVOnTheControlInputIsIgnored() {
 	CLiveInput input;
 	input.Receive(false, 0.0f, false, 0.0f, true, 0.5f);
@@ -273,6 +318,7 @@ int main() {
 	TestPitchBendArrivesInFourteenBits();
 	TestAControllerWithTheValueOfThePreviousOneArrives();
 	TestPedalsArrive();
+	TestDuplicateMessagesArrive();
 	TestRecordMessagesArrive();
 	TestOrdinaryCVOnTheControlInputIsIgnored();
 

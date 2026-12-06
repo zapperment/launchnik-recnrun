@@ -36,6 +36,10 @@ public:
 	// Launchnik's record message (see Launchnik's ADR 0014): 0 stop, 64
 	// armed, 127 record.
 	static const int kRecordNumber = 102;
+	// Launchnik's duplicate message (see Launchnik's ADR 0014): 0 for none,
+	// 1..64 for a copy, 8 times the source pattern less 8, plus the
+	// destination pattern, followed by 0.
+	static const int kDuplicateNumber = 103;
 	static const int kNumberChannel = 0;
 	static const int kValueChannel = 1;
 
@@ -60,6 +64,10 @@ public:
 	// The last record message in the batch; unplugging the control input is a
 	// stop.
 	ERecordMessage RecordMessage() const { return fRecordMessage; }
+	// The patterns, 0..7, that the duplicate message of the last batch asks
+	// to copy from and onto, or -1 if there was none.
+	int DuplicateSource() const { return fDuplicateSource; }
+	int DuplicateDestination() const { return fDuplicateDestination; }
 
 private:
 	void AddNote(int iNoteNumber, int iVelocity);
@@ -92,4 +100,9 @@ private:
 	TControllerChange fChanges[kMaxChanges];
 	int fChangeCount;
 	ERecordMessage fRecordMessage;
+	// The duplicate message last seen, 0 once unplugged; a copy is asked for
+	// when it changes to 1..64.
+	int fDuplicateValue;
+	int fDuplicateSource;
+	int fDuplicateDestination;
 };
