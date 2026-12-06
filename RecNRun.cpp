@@ -420,6 +420,9 @@ void CRecNRun::Render() {
 	if (fLiveInput.DuplicateSource() >= 0) {
 		CopyPattern(fLiveInput.DuplicateSource(), fLiveInput.DuplicateDestination(), pattern);
 	}
+	if (fLiveInput.PatternToClear() >= 0) {
+		ClearPattern(fLiveInput.PatternToClear(), pattern);
+	}
 
 	// The controllers come before the notes, so that a key let go of as the
 	// pedal comes down is held. A bypassed player holds nothing.
@@ -469,10 +472,30 @@ void CRecNRun::CopyPattern(int iSource, int iDestination, int iSelected) {
 	if (iSource < 0 || iSource >= kPatternCount || iDestination < 0 || iDestination >= kPatternCount || iSource == iDestination) {
 		return;
 	}
-	if (iDestination == iSelected || iDestination == fPreviousPattern) {
+	BeforeReplacing(iDestination, iSelected);
+	fPatterns[iDestination].Load(fPatterns[iSource].Text(), fPatterns[iSource].TextLength());
+	const int length = fControllers.Encode(iSource, fControllerText[iDestination]);
+	fControllers.Load(iDestination, fControllerText[iDestination], length);
+	AfterReplacing(iDestination);
+}
+
+// Empties iPattern, notes and controllers, what is not yet kept included, in
+// the same way: KEEP flashes unless the kept pattern was empty already.
+void CRecNRun::ClearPattern(int iPattern, int iSelected) {
+	if (iPattern < 0 || iPattern >= kPatternCount) {
+		return;
+	}
+	BeforeReplacing(iPattern, iSelected);
+	fPatterns[iPattern].Clear();
+	fControllers.Clear(iPattern);
+	AfterReplacing(iPattern);
+}
+
+void CRecNRun::BeforeReplacing(int iPattern, int iSelected) {
+	if (iPattern == iSelected || iPattern == fPreviousPattern) {
 		fSounding.EndPatternNotes();
 	}
-	if (iDestination == fRecordingPattern) {
+	if (iPattern == fRecordingPattern) {
 		TJBox_Int32 start = static_cast<TJBox_Int32>(PatternPosition(0.0));
 		if (start < 0) {
 			start = 0;
@@ -487,27 +510,26 @@ void CRecNRun::CopyPattern(int iSource, int iDestination, int iSelected) {
 			}
 		}
 	}
+}
 
+void CRecNRun::AfterReplacing(int iPattern) {
 	// The notes. The kept pattern is not the start of what is held any
-	// more, unless it is the start of the copy.
-	fPatterns[iDestination].Load(fPatterns[iSource].Text(), fPatterns[iSource].TextLength());
-	const TJBox_Value kept = JBox_LoadMOMPropertyByTag(fCustomProperties, kFirstKeptPatternTag + iDestination);
+	// more, unless it is the start of the new notes.
+	const TJBox_Value kept = JBox_LoadMOMPropertyByTag(fCustomProperties, kFirstKeptPatternTag + iPattern);
 	int keptLength = static_cast<int>(JBox_GetStringLength(kept));
 	if (keptLength > CPattern::kMaxTextLength) {
 		keptLength = CPattern::kMaxTextLength;
 	}
 	JBox_GetSubstring(kept, 0, static_cast<TJBox_SizeT>(keptLength), fScratch);
-	fKeptLength[iDestination] = fPatterns[iDestination].StartsWith(fScratch, keptLength) ? keptLength : -1;
+	fKeptLength[iPattern] = fPatterns[iPattern].StartsWith(fScratch, keptLength) ? keptLength : -1;
 	for (int part = 0; part < kPartCount; ++part) {
-		fPartDirty[iDestination][part] = true;
+		fPartDirty[iPattern][part] = true;
 	}
 
 	// The controllers, which UpdateUnkept() compares with what is kept.
-	const int length = fControllers.Encode(iSource, fControllerText[iDestination]);
-	fControllers.Load(iDestination, fControllerText[iDestination], length);
-	fControllerTextLength[iDestination] = length;
+	fControllerTextLength[iPattern] = fControllers.Encode(iPattern, fControllerText[iPattern]);
 	for (int part = 0; part < kControllerPartCount; ++part) {
-		fControllerPartDirty[iDestination][part] = true;
+		fControllerPartDirty[iPattern][part] = true;
 	}
 }
 

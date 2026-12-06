@@ -64,6 +64,12 @@ private:
 	void UpdateSelection(TJBox_Float64 iPlayPos);
 	void HandleRecordMessage(TJBox_Float64 iPlayPos);
 	void CopyPattern(int iSource, int iDestination, int iSelected);
+	void ClearPattern(int iPattern, int iSelected);
+	// What copying onto a pattern and clearing it have in common: before,
+	// ending what it sounds and restarting what is recorded into it; after,
+	// working out what of it is kept.
+	void BeforeReplacing(int iPattern, int iSelected);
+	void AfterReplacing(int iPattern);
 	void UpdateControllerTexts();
 	void PublishControllers();
 	void WriteControllerOutputs();

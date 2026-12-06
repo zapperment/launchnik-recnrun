@@ -299,6 +299,49 @@ void TestDuplicateMessagesArrive() {
 	CHECK(NextDuplicate(sender, input) == 8 * 7 + 7);
 }
 
+int NextClear(CSender& ioSender, CLiveInput& ioInput) {
+	for (int i = 0; i < 4; ++i) {
+		ioSender.Send(ioInput);
+		if (ioInput.PatternToClear() >= 0) {
+			return ioInput.PatternToClear();
+		}
+	}
+	return -1;
+}
+
+void TestClearMessagesArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	// The pattern to erase: pattern 6.
+	sender.Controller(CLiveInput::kClearNumber, 6);
+	CHECK(NextClear(sender, input) == 5);
+	CHECK(input.DuplicateSource() == -1);
+	// It is followed by 0, which asks for nothing, so the same clear again
+	// arrives again.
+	sender.Controller(CLiveInput::kClearNumber, 0);
+	CHECK(NextClear(sender, input) == -1);
+	sender.Controller(CLiveInput::kClearNumber, 6);
+	CHECK(NextClear(sender, input) == 5);
+	CHECK(input.ControllerChangeCount() == 0);
+	// The same value after another controller asks for nothing more.
+	sender.Controller(CLiveInput::kModWheelNumber, 42);
+	sender.Send(input);
+	sender.Controller(CLiveInput::kClearNumber, 6);
+	CHECK(NextClear(sender, input) == -1);
+	// Values above 8 are ignored.
+	sender.Controller(CLiveInput::kClearNumber, 0);
+	sender.Send(input);
+	sender.Controller(CLiveInput::kClearNumber, 9);
+	CHECK(NextClear(sender, input) == -1);
+	// The first and the last pattern.
+	sender.Controller(CLiveInput::kClearNumber, 1);
+	CHECK(NextClear(sender, input) == 0);
+	sender.Controller(CLiveInput::kClearNumber, 8);
+	CHECK(NextClear(sender, input) == 7);
+}
+
 void TestOrdinaryCVOnTheControlInputIsIgnored() {
 	CLiveInput input;
 	input.Receive(false, 0.0f, false, 0.0f, true, 0.5f);
@@ -319,6 +362,7 @@ int main() {
 	TestAControllerWithTheValueOfThePreviousOneArrives();
 	TestPedalsArrive();
 	TestDuplicateMessagesArrive();
+	TestClearMessagesArrive();
 	TestRecordMessagesArrive();
 	TestOrdinaryCVOnTheControlInputIsIgnored();
 

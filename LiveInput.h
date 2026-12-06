@@ -40,6 +40,9 @@ public:
 	// 1..64 for a copy, 8 times the source pattern less 8, plus the
 	// destination pattern, followed by 0.
 	static const int kDuplicateNumber = 103;
+	// Launchnik's clear message (see Launchnik's ADR 0014): 0 for none,
+	// 1..8 for the pattern to erase, followed by 0.
+	static const int kClearNumber = 104;
 	static const int kNumberChannel = 0;
 	static const int kValueChannel = 1;
 
@@ -68,6 +71,9 @@ public:
 	// to copy from and onto, or -1 if there was none.
 	int DuplicateSource() const { return fDuplicateSource; }
 	int DuplicateDestination() const { return fDuplicateDestination; }
+	// The pattern, 0..7, that the clear message of the last batch asks to
+	// erase, or -1 if there was none.
+	int PatternToClear() const { return fPatternToClear; }
 
 private:
 	void AddNote(int iNoteNumber, int iVelocity);
@@ -105,4 +111,6 @@ private:
 	int fDuplicateValue;
 	int fDuplicateSource;
 	int fDuplicateDestination;
+	int fClearValue;
+	int fPatternToClear;
 };
