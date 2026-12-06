@@ -23,6 +23,10 @@ _Avoid_: Record command, record CV, trigger
 What Launchnik sends on its control output to the **live inputs** when a duplicate copies one of its clips onto another of the same track, while that track's output A is in Launchnik's Rec'n'Run mode: a source and a destination **pattern**. At once, the device makes the destination an exact copy of the source, notes and **controllers**, everything recorded so far included, whether or not it is **kept**; what the destination held is gone. It does so whether the device is on, off or bypassed, **running** or not. If the destination is playing, the notes it sounds end and the copy plays on from the same place; if **REC** records into it, recording carries on on top of the copy, and keys still held start their notes afresh in it. The copy is not kept: **KEEP** flashes. Undoing the duplicate in Reason does not take the copy back; undoing the next **keep** does.
 _Avoid_: Copy message, duplicate command
 
+**Clear message**:
+What Launchnik sends on its control output to the **live inputs** when its clear mode clears one of its clips, while that track's output A is in Launchnik's Rec'n'Run mode: a **pattern**. At once, the device empties it, notes and **controllers**, everything recorded so far included, whether or not it is **kept**. It does so whether the device is on, off or bypassed, **running** or not. If the pattern is playing, the notes it sounds end; if **REC** records into it, recording carries on into the empty pattern. **KEEP** flashes unless the kept pattern was empty already. Undoing the clear in Reason does not bring the notes back; undoing the next **keep** does.
+_Avoid_: Erase message, delete message, clear command
+
 **Armed**:
 Said of REC between Launchnik's armed and its record or stop. Nothing is recorded, but notes struck meanwhile wait, as with REC on, so that one struck a hair before recording starts is **nudged** onto the first bar. REC flashes.
 _Avoid_: Record-ready, pending
@@ -72,7 +76,7 @@ To copy everything recorded so far, in all eight **patterns**, into the device's
 _Avoid_: Save, commit
 
 **KEEP**:
-The button beside **RUN** that shows whether anything recorded is not yet **kept**, and keeps it when clicked. It flashes from the moment anything is recorded or copied by a **duplicate message**, also while recording goes on, lit first and then changing every quarter of a second, whatever the transport does, and looks inactive while everything is kept. It works whether the device is on, off or bypassed. Every click that keeps, on KEEP or another button, stops the flashing, which starts again as soon as anything more is recorded. Not available to a control surface.
+The button beside **RUN** that shows whether anything recorded is not yet **kept**, and keeps it when clicked. It flashes from the moment anything is recorded or copied by a **duplicate message**, or anything kept is erased by a **clear message**, also while recording goes on, lit first and then changing every quarter of a second, whatever the transport does, and looks inactive while everything is kept. It works whether the device is on, off or bypassed. Every click that keeps, on KEEP or another button, stops the flashing, which starts again as soon as anything more is recorded. Not available to a control surface.
 _Avoid_: Save, commit
 
 **Patch**:

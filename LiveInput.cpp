@@ -35,7 +35,9 @@ CLiveInput::CLiveInput()
 	fRecordMessage(kNoRecordMessage),
 	fDuplicateValue(0),
 	fDuplicateSource(-1),
-	fDuplicateDestination(-1)
+	fDuplicateDestination(-1),
+	fClearValue(0),
+	fPatternToClear(-1)
 {
 	for (bool& held : fPolyHeld) {
 		held = false;
@@ -71,6 +73,7 @@ void CLiveInput::Receive(bool iGateConnected, float iGate, bool iNoteConnected, 
 	fRecordMessage = kNoRecordMessage;
 	fDuplicateSource = -1;
 	fDuplicateDestination = -1;
+	fPatternToClear = -1;
 
 	// Poly CV needs both cables, each with its own handshake; a cable that is
 	// unplugged or not negative needs the handshake again.
@@ -165,6 +168,7 @@ void CLiveInput::ReceiveControl(bool iConnected, float iControl) {
 			fRecordMessage = kRecordStop;
 		}
 		fDuplicateValue = 0;
+		fClearValue = 0;
 		fControlValid = false;
 		return;
 	}
@@ -204,6 +208,13 @@ void CLiveInput::ApplyController(int iNumber, int iValue) {
 			fDuplicateDestination = (iValue - 1) % 8;
 		}
 		fDuplicateValue = iValue;
+		return;
+	}
+	if (iNumber == kClearNumber) {
+		if (iValue != fClearValue && iValue >= 1 && iValue <= 8) {
+			fPatternToClear = iValue - 1;
+		}
+		fClearValue = iValue;
 		return;
 	}
 	if (iNumber == kPitchBendLSBNumber) {

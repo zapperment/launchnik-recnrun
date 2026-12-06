@@ -32,6 +32,12 @@ Set output A of a Launchnik track to Rec'n'Run mode, with the top position of it
 
 The copy is not kept yet: KEEP flashes, so click it before you save the song. Undoing the duplicate in Reason does not take Rec'n'Run's copy back; undoing the keep after it does.
 
+## Clearing patterns
+
+Connected in the same way, clearing a clip of that track in Launchnik's clear mode, alone or with its scene, tells Rec'n'Run to erase the pattern of the clip's row: notes and controllers, everything recorded so far, kept or not. Rec'n'Run erases at once, whether it is on, off or bypassed, running or not; if the pattern is playing, its notes end. Only clear mode erases: switching a clip off in Launchnik's setup mode leaves its pattern as it is.
+
+KEEP flashes if the pattern had been kept, so click it before you save the song. Undoing the clear in Reason brings Launchnik's clip back, but not Rec'n'Run's notes; undoing the keep after it does.
+
 ## Nudging early notes
 
 Nobody's timing is perfect. With REC on, a note you strike up to a demisemiquaver (a 32nd note) before the pattern's first bar is recorded as struck on that bar: when the pattern comes round again while you overdub, and when it starts, from the transport, RUN or a clip launched on Launchnik. The note still ends where you let go of the key, so it gets shorter by as much as you were early; one let go before the bar still lasts a 64th note. Only the first bar nudges notes; nothing else is quantised, and controllers are never nudged. You hear every note at once: only what is recorded changes.
