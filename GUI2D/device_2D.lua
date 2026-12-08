@@ -21,6 +21,15 @@ local REC_LEFT = 1368
 local RUN_LEFT = REC_LEFT + BUTTON_PITCH
 local KEEP_LEFT = RUN_LEFT + BUTTON_PITCH
 
+-- The display sits below the top row, centred, with as much room above as
+-- below: the top row ends at 272 pixels, and what is drawn of the image
+-- (2789 x 1483, 11 pixels in from its left and 6 down from its top) starts
+-- at 491 across and 430 down. Its image is part of the panel; what it shows
+-- is drawn into a display of the same size on top of it (see
+-- DisplayPanel.cpp).
+local DISPLAY_OFFSET = { 480, 424 }
+local DISPLAY_SIZE = { 2810, 1495 }
+
 front = {
 	Bg = {
 		{ path = "Player_Panel_Front_6U" },
@@ -80,6 +89,20 @@ front = {
 	Logo = {
 		offset = { 3125, 29 },
 		{ path = "Logo_RecNRun_1frame" },
+	},
+	Display = {
+		offset = DISPLAY_OFFSET,
+		{ path = "Big_Display_1frame" },
+	},
+	DisplayArea = {
+		offset = DISPLAY_OFFSET,
+		{ size = DISPLAY_SIZE },
+	},
+	-- The playhead is drawn into a display of its own on top, so that
+	-- moving it does not draw the pattern again.
+	DisplayPositionArea = {
+		offset = DISPLAY_OFFSET,
+		{ size = DISPLAY_SIZE },
 	},
 }
 

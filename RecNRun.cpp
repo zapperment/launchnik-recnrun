@@ -30,6 +30,41 @@ void MakePartName(const char iPrefix[], int iPattern, int iPart, char oName[]) {
 	oName[at] = 0;
 }
 
+// The display's realtime strings, in the order of CRecNRun's.
+const char* const kDisplayPropertyNames[CRecNRun::kDisplayStringCount] = {
+	"display_notes_1", "display_notes_2", "display_notes_3", "display_notes_4", "display_notes_5",
+	"display_controllers_1", "display_controllers_2", "display_length", "display_duration",
+};
+
+// Writes iValue (not negative) as decimal digits to oDigits, which has room
+// for 16; returns how many.
+int WriteDigits(long long iValue, char oDigits[]) {
+	char reversed[16];
+	int count = 0;
+	do {
+		reversed[count++] = static_cast<char>('0' + iValue % 10);
+		iValue /= 10;
+	} while (iValue > 0 && count < 16);
+	for (int i = 0; i < count; ++i) {
+		oDigits[i] = reversed[count - 1 - i];
+	}
+	return count;
+}
+
+// The part iPart of a text, as the realtime strings show it.
+void TextPart(const char iText[], int iLength, int iPart, const char*& oPart, int& oSize) {
+	const int start = iPart * CRecNRun::kPartSize;
+	int size = iLength - start;
+	if (size < 0) {
+		size = 0;
+	}
+	if (size > CRecNRun::kPartSize) {
+		size = CRecNRun::kPartSize;
+	}
+	oPart = iText + (size > 0 ? start : 0);
+	oSize = size;
+}
+
 // The live inputs: gate, note, control.
 const char* const kLiveInputPaths[3] = {
 	"/cv_inputs/live_gate", "/cv_inputs/live_note", "/cv_inputs/live_control",
@@ -77,6 +112,11 @@ CRecNRun::CRecNRun(TJBox_Float64 iSampleRate) : fSampleRate(iSampleRate) {
 			fControllerPartProperties[pattern][part] = JBox_MakePropertyRef(fCustomProperties, name);
 		}
 	}
+	for (int string = 0; string < kDisplayStringCount; ++string) {
+		fDisplayProperties[string] = JBox_MakePropertyRef(fCustomProperties, kDisplayPropertyNames[string]);
+		// Not a length any string can have, so the first batch writes them.
+		fShownDisplayLength[string] = -1;
+	}
 	for (int input = 0; input < 3; ++input) {
 		fLiveInputs[input] = JBox_GetMotherboardObjectRef(kLiveInputPaths[input]);
 	}
@@ -95,6 +135,9 @@ CRecNRun::CRecNRun(TJBox_Float64 iSampleRate) : fSampleRate(iSampleRate) {
 		for (int part = 0; part < kControllerPartCount; ++part) {
 			fBatchesSinceControllerWrite[pattern][part] = fBatchesBetweenWrites;
 		}
+	}
+	for (int string = 0; string < kDisplayStringCount; ++string) {
+		fBatchesSinceDisplayWrite[string] = fBatchesBetweenWrites;
 	}
 }
 
@@ -125,6 +168,8 @@ void CRecNRun::RenderBatch(const TJBox_PropertyDiff iPropertyDiffs[], TJBox_UInt
 	PublishPatterns();
 	UpdateControllerTexts();
 	PublishControllers();
+	PublishDisplay();
+	UpdateDisplayPosition();
 	UpdateUnkept();
 	UpdatePatternLengths();
 	UpdateLights();
@@ -791,6 +836,77 @@ void CRecNRun::PublishPatterns() {
 			fPartDirty[pattern][part] = false;
 			fBatchesSinceWrite[pattern][part] = 0;
 		}
+	}
+}
+
+// Writes what the display's strings should show of the selected pattern
+// where it differs from what they show; without a selected pattern they are
+// empty.
+void CRecNRun::PublishDisplay() {
+	const int pattern = SelectedPattern();
+	char length[16];
+	int lengthSize = 0;
+	char duration[16];
+	int durationSize = 0;
+	if (pattern >= 0) {
+		const TJBox_Int32 ticks = PatternLength();
+		lengthSize = WriteDigits(ticks, length);
+		const TJBox_Float64 tempo = JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportTempo);
+		if (tempo > 0.0) {
+			const TJBox_Float64 micros = static_cast<TJBox_Float64>(ticks) / (tempo / 60.0 * kPPQPerCrotchet) * 1e6;
+			durationSize = WriteDigits(static_cast<long long>(micros + 0.5), duration);
+		}
+	}
+	for (int string = 0; string < kDisplayStringCount; ++string) {
+		if (fBatchesSinceDisplayWrite[string] < fBatchesBetweenWrites) {
+			++fBatchesSinceDisplayWrite[string];
+			continue;
+		}
+		const char* text = length;
+		int size = 0;
+		if (pattern >= 0) {
+			if (string < kPartCount) {
+				TextPart(fPatterns[pattern].Text(), fPatterns[pattern].TextLength(), string, text, size);
+			}
+			else if (string < kDisplayLengthString) {
+				TextPart(fControllerText[pattern], fControllerTextLength[pattern], string - kPartCount, text, size);
+			}
+			else if (string == kDisplayLengthString) {
+				size = lengthSize;
+			}
+			else {
+				text = duration;
+				size = durationSize;
+			}
+		}
+		if (size == fShownDisplayLength[string] && std::memcmp(text, fShownDisplay[string], static_cast<size_t>(size)) == 0) {
+			continue;
+		}
+		JBox_SetRTStringData(fDisplayProperties[string], static_cast<TJBox_SizeT>(size), reinterpret_cast<const TJBox_UInt8*>(text));
+		std::memcpy(fShownDisplay[string], text, static_cast<size_t>(size));
+		fShownDisplayLength[string] = size;
+		fBatchesSinceDisplayWrite[string] = 0;
+	}
+}
+
+// Tells the display where the selected pattern plays or records, as a step
+// of display_position: 0 hides the line, 1 to 4096 run from the pattern's
+// first beat to its end.
+void CRecNRun::UpdateDisplayPosition() {
+	int position = 0;
+	if (fRunning && SelectedPattern() >= 0 && fLength > 0) {
+		TJBox_Float64 at = PatternPosition(0.0);
+		if (at < 0.0) {
+			at = 0.0;
+		}
+		position = 1 + static_cast<int>(at / static_cast<TJBox_Float64>(fLength) * 4095.0 + 0.5);
+		if (position > 4096) {
+			position = 4096;
+		}
+	}
+	if (position != fDisplayPosition) {
+		fDisplayPosition = position;
+		JBox_StoreMOMPropertyAsNumber(fCustomProperties, kDisplayPositionTag, position);
 	}
 }
 

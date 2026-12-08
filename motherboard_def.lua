@@ -155,6 +155,16 @@ local realtime_properties = {
 		ui_name = jbox.ui_text("text_keep_light_frame"),
 		ui_type = jbox.ui_linear{ min = 0, max = 2, units = { { decimals = 0 } } },
 	},
+	-- Where the display's playhead is: 0 while the device is not
+	-- running or no pattern is selected, otherwise 1 at the pattern's first
+	-- beat to 4096 at its end.
+	display_position = jbox.number{
+		property_tag = 15,
+		default = 0,
+		steps = 4097,
+		ui_name = jbox.ui_text("text_display_position"),
+		ui_type = jbox.ui_linear{ min = 0, max = 4096, units = { { decimals = 0 } } },
+	},
 	-- Bit n - 1 is set while pattern n has notes not yet kept.
 	unkept = jbox.number{
 		property_tag = 13,
@@ -178,6 +188,29 @@ for pattern = 1, PATTERN_COUNT do
 	end
 end
 
+-- The display shows the selected pattern from strings of its own, which the
+-- realtime code writes: the parts of its notes and of its controllers, as in
+-- the strings above, and its length in ticks as digits (docs/adr/0003).
+for part = 1, PART_COUNT do
+	realtime_properties["display_notes_" .. part] = jbox.string{
+		max_size = PART_SIZE,
+	}
+end
+for part = 1, CONTROLLER_PART_COUNT do
+	realtime_properties["display_controllers_" .. part] = jbox.string{
+		max_size = PART_SIZE,
+	}
+end
+realtime_properties.display_length = jbox.string{
+	max_size = 16,
+}
+-- How long the selected pattern lasts at the current tempo, in microseconds
+-- as digits, so that the playhead can move on between reports of where the
+-- pattern is (see Playhead.h); a custom display cannot list the tempo.
+realtime_properties.display_duration = jbox.string{
+	max_size = 16,
+}
+
 custom_properties = jbox.property_set{
 	document_owner = {
 		properties = document_properties,
@@ -186,6 +219,13 @@ custom_properties = jbox.property_set{
 	rtc_owner = {
 		properties = {
 			instance = jbox.native_object{},
+			-- Where the display draws the playhead; only the display touches
+			-- it, which a native object bound to a custom display must say
+			-- (see Playhead.h).
+			playhead = jbox.native_object{
+				default = { "Playhead", {} },
+				access = "panel-only",
+			},
 		},
 	},
 

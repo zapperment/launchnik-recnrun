@@ -55,6 +55,14 @@ bool DecodeNote(const char iText[], TRecordedNote& oNote) {
 
 } // namespace
 
+bool CPattern::IsReadable(char iFirst) {
+	return iFirst == kFormatVersion;
+}
+
+bool CPattern::ReadNote(const char iText[], TRecordedNote& oNote) {
+	return DecodeNote(iText, oNote);
+}
+
 void CPattern::Clear() {
 	fNoteCount = 0;
 	fTextLength = 0;

@@ -56,6 +56,14 @@ public:
 	// Whether iText is the start of this pattern's text (or all of it).
 	bool StartsWith(const char iText[], int iLength) const;
 
+	// Reading a text without a pattern, as the display does: whether a text
+	// that starts with iFirst is of a version this can read, and one note of
+	// it, kNoteTextLength characters from kFirstNoteAt on; false for a note
+	// that cannot be read.
+	static const int kFirstNoteAt = 1;
+	static bool IsReadable(char iFirst);
+	static bool ReadNote(const char iText[], TRecordedNote& oNote);
+
 private:
 	void Encode();
 

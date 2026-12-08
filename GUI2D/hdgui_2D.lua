@@ -107,6 +107,44 @@ end
 
 -- An invisible strip that stands for the controls and switches, since the
 -- host wants a widget on the front panel for every Remote item.
+-- The display is drawn by DisplayPanel.cpp, which finds its values by their
+-- place in this list: the parts of the selected pattern's notes, those of its
+-- controllers, then its length (docs/adr/0003). One unit of its coordinate
+-- system is five pixels of the panel.
+local display_values = {}
+for part = 1, 5 do
+	table.insert(display_values, "/custom_properties/display_notes_" .. part)
+end
+for part = 1, 2 do
+	table.insert(display_values, "/custom_properties/display_controllers_" .. part)
+end
+table.insert(display_values, "/custom_properties/display_length")
+table.insert(front_widgets, jbox.custom_display{
+	graphics = { node = "DisplayArea" },
+	background = "transparent",
+	display_width_pixels = 562,
+	display_height_pixels = 299,
+	display_id = 1,
+	values = display_values,
+	show_remote_box = false,
+	show_automation_rect = false,
+})
+-- The playhead, on top of the display, drawn by DisplayPanel.cpp too, which
+-- finds its values by their place: where the realtime code says it is, how
+-- long the pattern lasts at the current tempo, and the native object that
+-- keeps where it is drawn (see Playhead.h). A custom display can only list
+-- the device's own properties, so not the tempo.
+table.insert(front_widgets, jbox.custom_display{
+	graphics = { node = "DisplayPositionArea" },
+	background = "transparent",
+	display_width_pixels = 562,
+	display_height_pixels = 299,
+	display_id = 2,
+	values = { "/custom_properties/display_position", "/custom_properties/display_duration", "/custom_properties/playhead" },
+	show_remote_box = false,
+	show_automation_rect = false,
+})
+
 local remote_values = {}
 for index = 1, 8 do
 	table.insert(remote_values, "/custom_properties/control_" .. index)

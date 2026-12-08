@@ -92,6 +92,15 @@ public:
 	// read.
 	int Encode(int iPattern, char oText[]) const;
 	bool Load(int iPattern, const char iText[], int iLength);
+
+	// Reading a text without the controllers, as the display does: whether a
+	// text that starts with iFirst is of a version this can read, and the
+	// controller that starts at ioAt (1 for the first), with its
+	// StepCount(oController) steps in oSteps, which has room for
+	// kSustainStepCount; ioAt moves on to the next. False for a text that
+	// cannot be read.
+	static bool IsReadable(char iFirst);
+	static bool ReadController(const char iText[], int iLength, int& ioAt, int& oController, short oSteps[]);
 	void Clear(int iPattern);
 
 	// Moves every press of the sustain pedal in a pattern iLength ticks long
