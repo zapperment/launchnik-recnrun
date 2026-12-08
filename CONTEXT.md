@@ -83,6 +83,18 @@ _Avoid_: Save, commit
 The button beside **RUN** that shows whether anything recorded is not yet **kept**, and keeps it when clicked. It flashes from the moment anything is recorded or copied by a **duplicate message**, or anything kept is erased by a **clear message** or moved by a **quantise message**, also while recording goes on, lit first and then changing every quarter of a second, whatever the transport does, and looks inactive while everything is kept. It works whether the device is on, off or bypassed. Every click that keeps, on KEEP or another button, stops the flashing, which starts again as soon as anything more is recorded. Not available to a control surface.
 _Avoid_: Save, commit
 
+**Display**:
+The green screen on the front panel that shows what the **selected pattern** holds at this moment, everything recorded so far included, whether or not it is **kept**, in **lanes**, across the pattern's four bars from its first beat. It follows recording as it happens, and duplicate, clear and quantise messages at once. While the device is **running**, the **playhead** moves across it. Without a selected pattern it is empty.
+_Avoid_: LC display, screen, big display (that is Launchnik's)
+
+**Lane**:
+A horizontal strip of the **display** for one kind of data, with its label at the top left: notes, velocity, then each **controller** in turn. A lane is shown only while the **selected pattern** holds something for it, and the shown lanes share the display's height; the notes lane is the tallest. Notes are a piano roll, velocity a bar at each note's start, a controller a filled graph of its steps, a switch or pedal a block wherever it is on. A controller is shown as its output holds it: through steps that hold nothing it keeps the value of the step before, round the end of the pattern as it loops, so a switch shows from where it went on until it went off. Only the sustain pedal shows nothing in steps that hold nothing, as the live pedal is in charge there.
+_Avoid_: Track, row, channel
+
+**Playhead**:
+The vertical line across the **display** that shows where the **selected pattern** plays or records while the device is **running**, moving smoothly from left to right with the music. It is hidden while the device is not running.
+_Avoid_: Position line, cursor, play position (that is Reason's)
+
 **Patch**:
 The device settings saved in a `.repatch` file and loaded with the patch browser: the eight **kept** **patterns**. Loading one replaces all eight. The Init Patch has eight empty patterns. **ON** is saved only with the song, **REC** and **running** not at all.
 

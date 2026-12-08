@@ -12,6 +12,8 @@ const TJBox_Tag kRunLightFrameTag = 11;
 const TJBox_Tag kRecLightFrameTag = 12;
 const TJBox_Tag kUnkeptTag = 13;
 const TJBox_Tag kKeepLightFrameTag = 14;
+// Where the display's playhead is (see CRecNRun::UpdateDisplayPosition()).
+const TJBox_Tag kDisplayPositionTag = 15;
 // Kept pattern n (0 to 7) has tag kFirstKeptPatternTag + n.
 const TJBox_Tag kFirstKeptPatternTag = 21;
 // The kept controllers of pattern n (0 to 7) have tag kFirstKeptControllersTag + n.

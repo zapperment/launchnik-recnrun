@@ -394,62 +394,78 @@ int CControllers::Encode(int iPattern, char oText[]) const {
 	return length;
 }
 
+bool CControllers::IsReadable(char iFirst) {
+	return iFirst == kFormatVersion;
+}
+
+bool CControllers::ReadController(const char iText[], int iLength, int& ioAt, int& oController, short oSteps[]) {
+	if (ioAt >= iLength) {
+		return false;
+	}
+	const int controller = DigitValue(iText[ioAt++]);
+	if (controller < 0 || controller >= kControllerCount) {
+		return false;
+	}
+	oController = controller;
+	if (IsSwitch(controller)) {
+		const int switchCharacters = SwitchCharacters(controller);
+		if (ioAt + switchCharacters > iLength) {
+			return false;
+		}
+		for (int character = 0; character < switchCharacters; ++character) {
+			int packed = DigitValue(iText[ioAt++]);
+			if (packed < 0 || packed >= 27) {
+				return false;
+			}
+			for (int i = 0; i < 3; ++i) {
+				const int state = packed % 3;
+				packed /= 3;
+				const int step = character * 3 + i;
+				if (step < StepCount(controller)) {
+					oSteps[step] = static_cast<short>(state == 0 ? -1 : (state == 2 ? 127 : 0));
+				}
+			}
+		}
+		return true;
+	}
+	const int characters = CharactersPerStep(controller);
+	const int nothing = (1 << (6 * characters)) - 1;
+	if (ioAt + characters * kStepCount > iLength) {
+		return false;
+	}
+	for (int step = 0; step < kStepCount; ++step) {
+		int value = 0;
+		for (int i = 0; i < characters; ++i) {
+			const int digit = DigitValue(iText[ioAt++]);
+			if (digit < 0) {
+				return false;
+			}
+			value = (value << 6) | digit;
+		}
+		oSteps[step] = static_cast<short>(value == nothing ? -1 : Clamp(value, 0, MaxValue(controller)));
+	}
+	return true;
+}
+
 bool CControllers::Load(int iPattern, const char iText[], int iLength) {
 	Clear(iPattern);
 	if (iLength <= 0) {
 		return true;
 	}
-	if (iText[0] != kFormatVersion) {
+	if (!IsReadable(iText[0])) {
 		return false;
 	}
 	int at = 1;
+	short steps[kSustainStepCount];
 	while (at < iLength) {
-		const int controller = DigitValue(iText[at++]);
-		if (controller < 0 || controller >= kControllerCount) {
+		int controller = 0;
+		if (!ReadController(iText, iLength, at, controller, steps)) {
 			Clear(iPattern);
 			return false;
 		}
-		short* steps = Steps(iPattern, controller);
-		if (IsSwitch(controller)) {
-			const int switchCharacters = SwitchCharacters(controller);
-			if (at + switchCharacters > iLength) {
-				Clear(iPattern);
-				return false;
-			}
-			for (int character = 0; character < switchCharacters; ++character) {
-				int packed = DigitValue(iText[at++]);
-				if (packed < 0 || packed >= 27) {
-					Clear(iPattern);
-					return false;
-				}
-				for (int i = 0; i < 3; ++i) {
-					const int state = packed % 3;
-					packed /= 3;
-					const int step = character * 3 + i;
-					if (step < StepCount(controller)) {
-						steps[step] = static_cast<short>(state == 0 ? -1 : (state == 2 ? 127 : 0));
-					}
-				}
-			}
-			continue;
-		}
-		const int characters = CharactersPerStep(controller);
-		const int nothing = (1 << (6 * characters)) - 1;
-		if (at + characters * kStepCount > iLength) {
-			Clear(iPattern);
-			return false;
-		}
-		for (int step = 0; step < kStepCount; ++step) {
-			int value = 0;
-			for (int i = 0; i < characters; ++i) {
-				const int digit = DigitValue(iText[at++]);
-				if (digit < 0) {
-					Clear(iPattern);
-					return false;
-				}
-				value = (value << 6) | digit;
-			}
-			steps[step] = static_cast<short>(value == nothing ? -1 : Clamp(value, 0, MaxValue(controller)));
+		short* held = Steps(iPattern, controller);
+		for (int step = 0; step < StepCount(controller); ++step) {
+			held[step] = steps[step];
 		}
 	}
 	fChanged[iPattern] = true;

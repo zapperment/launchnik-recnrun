@@ -5,6 +5,7 @@ texts = {
 	["text_on_short"] = "On",
 	["text_on_shortest"] = "On",
 	["text_run"] = "Run",
+	["text_display_position"] = "Display Position",
 	["text_run_short"] = "Run",
 	["text_run_shortest"] = "Run",
 	["text_rec"] = "Rec",

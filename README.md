@@ -2,6 +2,12 @@
 
 Companion Player device for [Launchnik](https://github.com/zapperment/launchnik) rack extension
 
+## Display
+
+The green display on the front panel shows what the selected pattern holds, everything recorded so far, kept or not, and follows recording as it happens. It has a lane for each kind of data the pattern holds, stacked in this order: notes, velocity, channel aftertouch, sustain, pitch bend, mod wheel, expression, foot switch, controls 1 to 8 and switches 1 to 8. Lanes for which the pattern holds nothing are left out, and the others share the display's height, the notes lane being the tallest. Each lane spans the pattern's four bars from its first beat.
+
+Notes are a piano roll from the lowest note to the highest; velocity is a bar at each note's start. Controllers are filled graphs of their steps (pitch bend up or down from its middle), switches and pedals blocks wherever they are on. As on the controller outputs, a controller keeps its value through steps in which nothing was recorded; only the sustain pedal shows nothing there, as the live pedal is in charge. While Rec'n'Run runs, playing or recording, a playhead, a vertical line, moves smoothly across the display from left to right to show where in the pattern it is. Without a selected pattern the display is empty.
+
 ## Live CV In
 
 Connect a track's live outputs on Launchnik's back panel (gate, note, control) to the **live inputs** on the back of Rec'n'Run. Whatever you play on the keyboard assigned to Launchnik, on a track that is live, then reaches Rec'n'Run as if the keyboard were assigned to it: the notes go on to the instrument at once and REC records them. The gate and note inputs also take ordinary gate and note CV, such as a Matrix's.
@@ -56,7 +62,7 @@ Nobody's timing is perfect. With REC on, a note you strike up to a demisemiquave
 python3 build45.py local45 Testing
 ```
 
-Recording and playing back controllers, reading the live inputs, and which notes sound can be tested without Reason:
+Recording and playing back controllers, reading the live inputs, which notes sound, and what the display shows can be tested without Reason:
 
 ```bash
 ./tests/run.sh

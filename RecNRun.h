@@ -40,6 +40,10 @@
 // exact copy of another, notes and controllers, at once, whatever the device
 // is doing (CONTEXT.md, "Duplicate message").
 //
+// The display shows the selected pattern from realtime strings of its own,
+// a mirror of the selected pattern's texts and its length in ticks, so that
+// it lists only those (docs/adr/0003); DisplayPanel.cpp draws it.
+//
 // Notes struck while REC is on wait in CEarlyNotes for a demisemiquaver
 // before they are recorded, so that one struck a hair before the pattern's
 // first bar can be nudged onto it (CONTEXT.md, "Nudge").
@@ -54,6 +58,12 @@ public:
 	static const int kPartCount = 5;
 	static const int kPartSize = 2048;
 	static const int kControllerPartCount = 2;
+	// The display's realtime strings: the parts of the notes, then those of
+	// the controllers, then the pattern's length in ticks, then how long it
+	// lasts at the current tempo in microseconds, for the playhead.
+	static const int kDisplayLengthString = kPartCount + kControllerPartCount;
+	static const int kDisplayDurationString = kDisplayLengthString + 1;
+	static const int kDisplayStringCount = kDisplayDurationString + 1;
 
 private:
 	void LoadEverything();
@@ -73,6 +83,8 @@ private:
 	void AfterReplacing(int iPattern);
 	void UpdateControllerTexts();
 	void PublishControllers();
+	void PublishDisplay();
+	void UpdateDisplayPosition();
 	void WriteControllerOutputs();
 	void Render();
 	void HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iTicksPerFrame);
@@ -193,6 +205,13 @@ private:
 	char fControllerScratch[2 * kPartSize + 1] = {};
 	double fWrittenControllerOutputs[CControllers::kControllerCount] = {};
 
+	// The display's strings as last written, and how many batches ago.
+	TJBox_PropertyRef fDisplayProperties[kDisplayStringCount];
+	char fShownDisplay[kDisplayStringCount][kPartSize] = {};
+	int fShownDisplayLength[kDisplayStringCount] = {};
+	int fBatchesSinceDisplayWrite[kDisplayStringCount] = {};
+
+	int fDisplayPosition = -1;
 	int fPatternLightFrame = -1;
 	int fRunLightFrame = -1;
 	int fRecLightFrame = -1;
