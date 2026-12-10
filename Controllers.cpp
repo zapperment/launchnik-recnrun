@@ -2,7 +2,8 @@
 
 namespace {
 
-const char kFormatVersion = '1';
+const char kFormatVersion = '2';
+const char kOldFormatVersion = '1';
 const char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 int DigitValue(char iCharacter) {
@@ -35,8 +36,12 @@ int Clamp(int iValue, int iMin, int iMax) {
 }
 
 // Switches are packed three steps to a character.
-int SwitchCharacters(int iController) {
-	return (CControllers::StepCount(iController) + 2) / 3;
+int SwitchCharacters(int iController, int iBars) {
+	return (CControllers::StepCount(iController, iBars) + 2) / 3;
+}
+
+bool IsBars(int iBars) {
+	return iBars == 1 || iBars == 2 || iBars == 4 || iBars == 8 || iBars == 16;
 }
 
 } // namespace
@@ -49,8 +54,22 @@ bool CControllers::IsSwitch(int iController) {
 	return (iController >= kFirstSwitch && iController < kFirstSwitch + kSwitchCount) || iController == kSustain || iController == kFootSwitch;
 }
 
-int CControllers::StepCount(int iController) {
-	return iController == kSustain ? kSustainStepCount : kStepCount;
+int CControllers::StepCount(int iController, int iBars) {
+	return (iController == kSustain ? kSustainStepsPerBar : kStepsPerBar) * iBars;
+}
+
+void CControllers::SetBars(int iPattern, int iBars) {
+	if (iPattern < 0 || iPattern >= kPatternCount || !IsBars(iBars) || iBars == fBars[iPattern]) {
+		return;
+	}
+	fBars[iPattern] = iBars;
+	for (int controller = 0; controller < kControllerCount; ++controller) {
+		short* steps = Steps(iPattern, controller);
+		for (int step = StepCount(controller, iBars); step < StepCount(controller, kMaxBars); ++step) {
+			steps[step] = -1;
+		}
+	}
+	fChanged[iPattern] = true;
 }
 
 short* CControllers::Steps(int iPattern, int iController) {
@@ -63,6 +82,7 @@ const short* CControllers::Steps(int iPattern, int iController) const {
 
 CControllers::CControllers() {
 	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
+		fBars[pattern] = kDefaultBars;
 		Clear(pattern);
 		fChanged[pattern] = false;
 	}
@@ -122,7 +142,7 @@ void CControllers::FinishStep() {
 			// Where it ended up; recording the next step replaces it if the
 			// controller is moved in it.
 			if (fStepLast[controller] != value) {
-				SetStep(fRecordingPattern, controller, (fRecordingStep + 1) % kStepCount, fStepLast[controller]);
+				SetStep(fRecordingPattern, controller, (fRecordingStep + 1) % StepCount(controller, fBars[fRecordingPattern]), fStepLast[controller]);
 			}
 		}
 	}
@@ -148,7 +168,8 @@ void CControllers::FinishSustainStep() {
 }
 
 void CControllers::RecordSustain(int iPattern, double iPosition, double iLength) {
-	const int step = Clamp(static_cast<int>(iPosition * kSustainStepCount / iLength), 0, kSustainStepCount - 1);
+	const int stepCount = StepCount(kSustain, fBars[iPattern]);
+	const int step = Clamp(static_cast<int>(iPosition * stepCount / iLength), 0, stepCount - 1);
 	if (iPattern != fSustainPattern || step != fSustainStep) {
 		FinishSustainStep();
 		fSustainPattern = iPattern;
@@ -174,8 +195,9 @@ void CControllers::Advance(bool iRunning, bool iRecording, int iPattern, double 
 	fLastPosition = playing ? iPosition : 0.0;
 
 	if (playing && iRecording) {
-		int step = static_cast<int>(iPosition * kStepCount / iLength);
-		step = Clamp(step, 0, kStepCount - 1);
+		const int stepCount = StepCount(kModWheel, fBars[iPattern]);
+		int step = static_cast<int>(iPosition * stepCount / iLength);
+		step = Clamp(step, 0, stepCount - 1);
 		if (iPattern != fRecordingPattern || step != fRecordingStep) {
 			FinishStep();
 			fRecordingPattern = iPattern;
@@ -219,7 +241,7 @@ void CControllers::Advance(bool iRunning, bool iRecording, int iPattern, double 
 
 int CControllers::PlaybackValue(int iPattern, int iController, double iPosition, double iLength) const {
 	const short* steps = Steps(iPattern, iController);
-	const int stepCount = StepCount(iController);
+	const int stepCount = StepCount(iController, fBars[iPattern]);
 	const double at = iPosition * stepCount / iLength;
 	const int step = Clamp(static_cast<int>(at), 0, stepCount - 1);
 	const int value = steps[step];
@@ -259,30 +281,31 @@ void CControllers::QuantiseSustain(int iPattern, double iLength, double iGrid) {
 		return;
 	}
 	const short* steps = fSustainSteps[iPattern];
-	short moved[kSustainStepCount];
-	for (int step = 0; step < kSustainStepCount; ++step) {
+	const int stepCount = StepCount(kSustain, fBars[iPattern]);
+	short moved[kMaxSustainStepCount];
+	for (int step = 0; step < stepCount; ++step) {
 		moved[step] = -1;
 	}
-	const double stepLength = iLength / kSustainStepCount;
+	const double stepLength = iLength / stepCount;
 	int step = 0;
-	while (step < kSustainStepCount) {
+	while (step < stepCount) {
 		int first = step;
 		int last = step;
 		int down = step;
 		if (steps[step] == 127) {
-			while (last + 1 < kSustainStepCount && steps[last + 1] == 127) {
+			while (last + 1 < stepCount && steps[last + 1] == 127) {
 				++last;
 			}
 			step = last + 1;
 			if (first > 0 && steps[first - 1] == 0) {
 				--first;
 			}
-			if (last + 1 < kSustainStepCount && steps[last + 1] == 0) {
+			if (last + 1 < stepCount && steps[last + 1] == 0) {
 				++last;
 			}
 		}
 		else {
-			const bool tap = steps[step] == 0 && (step == 0 || steps[step - 1] != 127) && (step + 1 == kSustainStepCount || steps[step + 1] != 127);
+			const bool tap = steps[step] == 0 && (step == 0 || steps[step - 1] != 127) && (step + 1 == stepCount || steps[step + 1] != 127);
 			++step;
 			if (!tap) {
 				continue;
@@ -294,7 +317,7 @@ void CControllers::QuantiseSustain(int iPattern, double iLength, double iGrid) {
 			target = 0.0;
 		}
 		int targetStep = static_cast<int>(target / stepLength + 0.5);
-		if (targetStep >= kSustainStepCount) {
+		if (targetStep >= stepCount) {
 			targetStep = 0;
 		}
 		const int shift = targetStep - down;
@@ -302,12 +325,12 @@ void CControllers::QuantiseSustain(int iPattern, double iLength, double iGrid) {
 			const int to = from + shift;
 			// On wins over off, and off over nothing, so overlapping presses
 			// become one.
-			if (to >= 0 && to < kSustainStepCount && steps[from] > moved[to]) {
+			if (to >= 0 && to < stepCount && steps[from] > moved[to]) {
 				moved[to] = steps[from];
 			}
 		}
 	}
-	for (int at = 0; at < kSustainStepCount; ++at) {
+	for (int at = 0; at < stepCount; ++at) {
 		if (fSustainSteps[iPattern][at] != moved[at]) {
 			fSustainSteps[iPattern][at] = moved[at];
 			fChanged[iPattern] = true;
@@ -315,15 +338,27 @@ void CControllers::QuantiseSustain(int iPattern, double iLength, double iGrid) {
 	}
 }
 
+bool CControllers::HoldsAny(int iPattern) const {
+	for (int controller = 0; controller < kControllerCount; ++controller) {
+		const short* steps = Steps(iPattern, controller);
+		for (int step = 0; step < StepCount(controller, fBars[iPattern]); ++step) {
+			if (steps[step] >= 0) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 int CControllers::GetStep(int iPattern, int iController, int iStep) const {
-	if (iPattern < 0 || iPattern >= kPatternCount || iController < 0 || iController >= kControllerCount || iStep < 0 || iStep >= StepCount(iController)) {
+	if (iPattern < 0 || iPattern >= kPatternCount || iController < 0 || iController >= kControllerCount || iStep < 0 || iStep >= StepCount(iController, fBars[iPattern])) {
 		return -1;
 	}
 	return Steps(iPattern, iController)[iStep];
 }
 
 void CControllers::SetStep(int iPattern, int iController, int iStep, int iValue) {
-	if (iPattern < 0 || iPattern >= kPatternCount || iController < 0 || iController >= kControllerCount || iStep < 0 || iStep >= StepCount(iController)) {
+	if (iPattern < 0 || iPattern >= kPatternCount || iController < 0 || iController >= kControllerCount || iStep < 0 || iStep >= StepCount(iController, fBars[iPattern])) {
 		return;
 	}
 	int value = iValue < 0 ? -1 : Clamp(iValue, 0, MaxValue(iController));
@@ -340,7 +375,7 @@ void CControllers::SetStep(int iPattern, int iController, int iStep, int iValue)
 void CControllers::Clear(int iPattern) {
 	for (int controller = 0; controller < kControllerCount; ++controller) {
 		short* steps = Steps(iPattern, controller);
-		for (int step = 0; step < StepCount(controller); ++step) {
+		for (int step = 0; step < StepCount(controller, kMaxBars); ++step) {
 			steps[step] = -1;
 		}
 	}
@@ -355,9 +390,10 @@ bool CControllers::TakeChanged(int iPattern) {
 
 int CControllers::Encode(int iPattern, char oText[]) const {
 	int length = 0;
+	const int bars = fBars[iPattern];
 	for (int controller = 0; controller < kControllerCount; ++controller) {
 		const short* steps = Steps(iPattern, controller);
-		const int stepCount = StepCount(controller);
+		const int stepCount = StepCount(controller, bars);
 		bool any = false;
 		for (int step = 0; step < stepCount && !any; ++step) {
 			any = steps[step] >= 0;
@@ -367,10 +403,11 @@ int CControllers::Encode(int iPattern, char oText[]) const {
 		}
 		if (length == 0) {
 			oText[length++] = kFormatVersion;
+			oText[length++] = kDigits[bars];
 		}
 		oText[length++] = kDigits[controller];
 		if (IsSwitch(controller)) {
-			for (int character = 0; character < SwitchCharacters(controller); ++character) {
+			for (int character = 0; character < SwitchCharacters(controller, bars); ++character) {
 				int packed = 0;
 				for (int i = 2; i >= 0; --i) {
 					const int step = character * 3 + i;
@@ -383,7 +420,7 @@ int CControllers::Encode(int iPattern, char oText[]) const {
 		}
 		const int characters = CharactersPerStep(controller);
 		const int nothing = (1 << (6 * characters)) - 1;
-		for (int step = 0; step < kStepCount; ++step) {
+		for (int step = 0; step < stepCount; ++step) {
 			const int value = steps[step] < 0 ? nothing : steps[step];
 			for (int i = characters - 1; i >= 0; --i) {
 				oText[length++] = kDigits[(value >> (6 * i)) & 63];
@@ -394,11 +431,24 @@ int CControllers::Encode(int iPattern, char oText[]) const {
 	return length;
 }
 
-bool CControllers::IsReadable(char iFirst) {
-	return iFirst == kFormatVersion;
+bool CControllers::ReadHeader(const char iText[], int iLength, int& oBars, int& oAt) {
+	if (iLength <= 0) {
+		return false;
+	}
+	if (iText[0] == kOldFormatVersion) {
+		oBars = kDefaultBars;
+		oAt = 1;
+		return true;
+	}
+	if (iText[0] != kFormatVersion || iLength < 2 || !IsBars(DigitValue(iText[1]))) {
+		return false;
+	}
+	oBars = DigitValue(iText[1]);
+	oAt = 2;
+	return true;
 }
 
-bool CControllers::ReadController(const char iText[], int iLength, int& ioAt, int& oController, short oSteps[]) {
+bool CControllers::ReadController(const char iText[], int iLength, int iBars, int& ioAt, int& oController, short oSteps[]) {
 	if (ioAt >= iLength) {
 		return false;
 	}
@@ -408,7 +458,7 @@ bool CControllers::ReadController(const char iText[], int iLength, int& ioAt, in
 	}
 	oController = controller;
 	if (IsSwitch(controller)) {
-		const int switchCharacters = SwitchCharacters(controller);
+		const int switchCharacters = SwitchCharacters(controller, iBars);
 		if (ioAt + switchCharacters > iLength) {
 			return false;
 		}
@@ -421,7 +471,7 @@ bool CControllers::ReadController(const char iText[], int iLength, int& ioAt, in
 				const int state = packed % 3;
 				packed /= 3;
 				const int step = character * 3 + i;
-				if (step < StepCount(controller)) {
+				if (step < StepCount(controller, iBars)) {
 					oSteps[step] = static_cast<short>(state == 0 ? -1 : (state == 2 ? 127 : 0));
 				}
 			}
@@ -430,10 +480,11 @@ bool CControllers::ReadController(const char iText[], int iLength, int& ioAt, in
 	}
 	const int characters = CharactersPerStep(controller);
 	const int nothing = (1 << (6 * characters)) - 1;
-	if (ioAt + characters * kStepCount > iLength) {
+	const int stepCount = StepCount(controller, iBars);
+	if (ioAt + characters * stepCount > iLength) {
 		return false;
 	}
-	for (int step = 0; step < kStepCount; ++step) {
+	for (int step = 0; step < stepCount; ++step) {
 		int value = 0;
 		for (int i = 0; i < characters; ++i) {
 			const int digit = DigitValue(iText[ioAt++]);
@@ -452,19 +503,21 @@ bool CControllers::Load(int iPattern, const char iText[], int iLength) {
 	if (iLength <= 0) {
 		return true;
 	}
-	if (!IsReadable(iText[0])) {
+	int bars = 0;
+	int at = 0;
+	if (!ReadHeader(iText, iLength, bars, at)) {
 		return false;
 	}
-	int at = 1;
-	short steps[kSustainStepCount];
+	fBars[iPattern] = bars;
+	short steps[kMaxSustainStepCount];
 	while (at < iLength) {
 		int controller = 0;
-		if (!ReadController(iText, iLength, at, controller, steps)) {
+		if (!ReadController(iText, iLength, bars, at, controller, steps)) {
 			Clear(iPattern);
 			return false;
 		}
 		short* held = Steps(iPattern, controller);
-		for (int step = 0; step < StepCount(controller); ++step) {
+		for (int step = 0; step < StepCount(controller, bars); ++step) {
 			held[step] = steps[step];
 		}
 	}

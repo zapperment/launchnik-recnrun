@@ -9,9 +9,12 @@
 
 namespace {
 
-// Four bars of 4/4 in 15360 PPQ, and a batch of about a fifth of a step.
+// Four bars of 4/4 in 15360 PPQ, the length of a new pattern, its steps, and a
+// batch of about a fifth of a step.
 const double kLength = 4 * 4 * 15360.0;
-const double kStep = kLength / CControllers::kStepCount;
+const int kSteps = 4 * CControllers::kStepsPerBar;
+const int kSustainSteps = 4 * CControllers::kSustainStepsPerBar;
+const double kStep = kLength / kSteps;
 const double kBatch = kStep / 5;
 
 const int kMod = CControllers::kModWheel;
@@ -20,7 +23,7 @@ const int kControl1 = CControllers::kFirstControl;
 const int kSwitch1 = CControllers::kFirstSwitch;
 const int kSustain = CControllers::kSustain;
 // The batches of the sustain tests: a quarter of one of its steps.
-const double kSustainStep = kLength / CControllers::kSustainStepCount;
+const double kSustainStep = kLength / kSustainSteps;
 
 // Plays from iFrom up to iTo, recording or not, calling iMove before each
 // batch with its position.
@@ -38,7 +41,7 @@ double Play(CControllers& ioControllers, bool iRecording, double iFrom, double i
 void TestNewDeviceHoldsNothing() {
 	CControllers controllers;
 	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
-		for (int step = 0; step < CControllers::StepCount(controller); ++step) {
+		for (int step = 0; step < CControllers::StepCount(controller, 4); ++step) {
 			CHECK(controllers.GetStep(0, controller, step) == -1);
 		}
 	}
@@ -79,7 +82,7 @@ void TestRecordingKeepsTheAverageOfAStep() {
 
 void TestOnlyStepsInWhichAControllerMovedAreReplaced() {
 	CControllers controllers;
-	for (int step = 0; step < CControllers::kStepCount; ++step) {
+	for (int step = 0; step < kSteps; ++step) {
 		controllers.SetStep(0, kMod, step, 100);
 	}
 	// Moved in step 3 only.
@@ -143,7 +146,7 @@ void TestPlaybackOfASwitchJumps() {
 
 void TestPlaybackGlidesFromTheLastStepToTheFirst() {
 	CControllers controllers;
-	controllers.SetStep(0, kMod, CControllers::kStepCount - 1, 100);
+	controllers.SetStep(0, kMod, kSteps - 1, 100);
 	controllers.SetStep(0, kMod, 0, 0);
 	controllers.Advance(true, false, 0, kLength - kStep / 2, kLength, true);
 	CHECK(controllers.GetOutputValue(kMod) == 50);
@@ -151,7 +154,7 @@ void TestPlaybackGlidesFromTheLastStepToTheFirst() {
 
 void TestMovingAControllerTakesItOverUntilThePatternStartsAgain() {
 	CControllers controllers;
-	for (int step = 0; step < CControllers::kStepCount; ++step) {
+	for (int step = 0; step < kSteps; ++step) {
 		controllers.SetStep(0, kMod, step, 100);
 		controllers.SetStep(0, kControl1, step, 50);
 	}
@@ -171,7 +174,7 @@ void TestMovingAControllerTakesItOverUntilThePatternStartsAgain() {
 
 void TestStoppingHandsTheOutputsToTheLiveInputs() {
 	CControllers controllers;
-	for (int step = 0; step < CControllers::kStepCount; ++step) {
+	for (int step = 0; step < kSteps; ++step) {
 		controllers.SetStep(0, kMod, step, 100);
 	}
 	controllers.Advance(true, false, 0, 0.0, kLength, true);
@@ -208,14 +211,14 @@ void TestChangesAreReported() {
 
 void TestTextRoundTrips() {
 	CControllers controllers;
-	for (int step = 0; step < CControllers::kStepCount; ++step) {
+	for (int step = 0; step < kSteps; ++step) {
 		if (step % 3 != 0) {
 			controllers.SetStep(1, kBend, step, step * 128);
 			controllers.SetStep(1, kMod, step, step % 128);
 			controllers.SetStep(1, kSwitch1 + 7, step, step % 2 == 0 ? 127 : 0);
 		}
 	}
-	for (int step = 0; step < CControllers::kSustainStepCount; ++step) {
+	for (int step = 0; step < kSustainSteps; ++step) {
 		controllers.SetStep(1, kSustain, step, step % 5 == 0 ? -1 : (step % 2 == 0 ? 127 : 0));
 	}
 	controllers.SetStep(1, CControllers::kExpression, 9, 99);
@@ -224,12 +227,13 @@ void TestTextRoundTrips() {
 	char text[CControllers::kMaxTextLength + 1];
 	const int length = controllers.Encode(1, text);
 	CHECK(length == static_cast<int>(std::strlen(text)));
-	CHECK(text[0] == '1');
+	CHECK(text[0] == '2');
+	CHECK(text[1] == 'E');
 
 	CControllers loaded;
 	CHECK(loaded.Load(4, text, length));
 	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
-		for (int step = 0; step < CControllers::StepCount(controller); ++step) {
+		for (int step = 0; step < CControllers::StepCount(controller, 4); ++step) {
 			CHECK(loaded.GetStep(4, controller, step) == controllers.GetStep(1, controller, step));
 		}
 	}
@@ -238,14 +242,13 @@ void TestTextRoundTrips() {
 void TestEveryControllerInEveryStepFits() {
 	CControllers controllers;
 	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
-		for (int step = 0; step < CControllers::StepCount(controller); ++step) {
+		for (int step = 0; step < CControllers::StepCount(controller, 4); ++step) {
 			controllers.SetStep(0, controller, step, CControllers::MaxValue(controller));
 		}
 	}
 	char text[CControllers::kMaxTextLength + 1];
 	const int length = controllers.Encode(0, text);
-	CHECK(length == CControllers::kMaxTextLength);
-	// Two realtime strings of 2,048 characters hold it.
+	// Two realtime strings of 2,048 characters hold four bars.
 	CHECK(length <= 2 * 2048);
 	CControllers loaded;
 	CHECK(loaded.Load(0, text, length));
@@ -256,7 +259,9 @@ void TestEveryControllerInEveryStepFits() {
 void TestATextThatCannotBeReadLeavesThePatternEmpty() {
 	CControllers controllers;
 	controllers.SetStep(0, kMod, 0, 5);
-	CHECK(!controllers.Load(0, "2B", 2));
+	CHECK(!controllers.Load(0, "3B", 2));
+	// A length that is not one of the five.
+	CHECK(!controllers.Load(0, "2D", 2));
 	CHECK(controllers.GetStep(0, kMod, 0) == -1);
 	CHECK(!controllers.Load(0, "1BAA", 4));
 	CHECK(controllers.Load(0, "", 0));
@@ -307,7 +312,7 @@ void TestASwitchLetGoOfGoesOff() {
 
 void TestWhereAControllerEndsUpWrapsRound() {
 	CControllers controllers;
-	const int last = CControllers::kStepCount - 1;
+	const int last = kSteps - 1;
 	controllers.SetLive(kSwitch1, 127);
 	Play(controllers, true, last * kStep, kLength - 1.0, [&](double iPosition) {
 		if (iPosition >= (last + 0.5) * kStep) {
@@ -375,7 +380,7 @@ void TestSustainEndsWhereItsRecordingEnded() {
 
 void TestALivePedalThatIsDownKeepsItsOutput() {
 	CControllers controllers;
-	for (int step = 0; step < CControllers::kSustainStepCount; ++step) {
+	for (int step = 0; step < kSustainSteps; ++step) {
 		controllers.SetStep(0, kSustain, step, 0);
 	}
 	controllers.Advance(true, false, 0, kLength - 2 * kBatch, kLength, true);
@@ -395,7 +400,7 @@ void TestALivePedalThatIsDownKeepsItsOutput() {
 
 void TestAPedalSentAsItIsWasNotMoved() {
 	CControllers controllers;
-	for (int step = 0; step < CControllers::kSustainStepCount; ++step) {
+	for (int step = 0; step < kSustainSteps; ++step) {
 		controllers.SetStep(0, kSustain, step, 127);
 	}
 	controllers.Advance(true, false, 0, 0.0, kLength, true);
@@ -413,6 +418,123 @@ void TestControllersKeepTheirLetters() {
 	CHECK(CControllers::kSustain == 19);
 	CHECK(CControllers::kExpression == 20);
 	CHECK(CControllers::kFootSwitch == 21);
+}
+
+void TestANewPatternIsFourBarsLong() {
+	CControllers controllers;
+	CHECK(!controllers.HoldsAny(0));
+	controllers.SetStep(0, kSustain, 511, 0);
+	CHECK(controllers.HoldsAny(0));
+	CHECK(!controllers.HoldsAny(1));
+	CHECK(controllers.Bars(0) == 4);
+	CHECK(CControllers::StepCount(kMod, 4) == 128);
+	CHECK(CControllers::StepCount(kSustain, 4) == 512);
+}
+
+void TestEveryControllerInEveryStepOfSixteenBarsFits() {
+	CControllers controllers;
+	controllers.SetBars(2, 16);
+	for (int controller = 0; controller < CControllers::kControllerCount; ++controller) {
+		for (int step = 0; step < CControllers::StepCount(controller, 16); ++step) {
+			controllers.SetStep(2, controller, step, CControllers::MaxValue(controller));
+		}
+	}
+	char text[CControllers::kMaxTextLength + 1];
+	const int length = controllers.Encode(2, text);
+	CHECK(length == CControllers::kMaxTextLength);
+	// Eight realtime strings of 2,048 characters hold it.
+	CHECK(length <= 8 * 2048);
+	CHECK(text[1] == 'Q');
+	CControllers loaded;
+	CHECK(loaded.Load(0, text, length));
+	CHECK(loaded.Bars(0) == 16);
+	CHECK(loaded.GetStep(0, kBend, 511) == CControllers::kPitchBendMax);
+	CHECK(loaded.GetStep(0, kSwitch1 + 7, 511) == 127);
+	CHECK(loaded.GetStep(0, kSustain, 2047) == 127);
+}
+
+void TestStepsAreThirtySecondsOfABar() {
+	// One bar of 4/4: a step is a hemidemisemiquaver.
+	const double bar = 4 * 15360.0;
+	CControllers controllers;
+	controllers.SetBars(0, 1);
+	controllers.SetLive(kMod, 100);
+	// Recording the 31st step of the bar, its last.
+	const double at = bar * 31 / 32;
+	controllers.Advance(true, true, 0, at, bar, true);
+	controllers.Advance(true, true, 0, at + bar / 32 / 2, bar, false);
+	controllers.Advance(true, false, 0, 0.0, bar, true);
+	CHECK(controllers.GetStep(0, kMod, 31) == 100);
+	CHECK(controllers.GetStep(0, kMod, 32) == -1);
+	// Played back in 16 bars, the same place is step 496 of 512.
+	CControllers sixteen;
+	sixteen.SetBars(0, 16);
+	sixteen.SetStep(0, kMod, 496, 77);
+	sixteen.Advance(true, false, 0, bar * 15.5, bar * 16, true);
+	CHECK(sixteen.GetOutputValue(kMod) == 77);
+}
+
+void TestSettingTheLengthEmptiesStepsBeyondIt() {
+	CControllers controllers;
+	controllers.SetStep(0, kMod, 100, 5);
+	controllers.SetStep(0, kMod, 10, 6);
+	controllers.SetBars(0, 2);
+	CHECK(controllers.GetStep(0, kMod, 10) == 6);
+	CHECK(controllers.GetStep(0, kMod, 100) == -1);
+	controllers.SetBars(0, 4);
+	CHECK(controllers.GetStep(0, kMod, 100) == -1);
+}
+
+void TestAnOldTextIsFourBarsLong() {
+	// Version "1": the mod wheel, 128 steps of two characters, step 3 at 5.
+	char text[1 + 1 + 2 * 128 + 1];
+	int length = 0;
+	text[length++] = '1';
+	text[length++] = 'B';
+	for (int step = 0; step < 128; ++step) {
+		text[length++] = step == 3 ? 'A' : '_';
+		text[length++] = step == 3 ? 'F' : '_';
+	}
+	text[length] = 0;
+	CControllers controllers;
+	controllers.SetBars(0, 8);
+	CHECK(controllers.Load(0, text, length));
+	CHECK(controllers.Bars(0) == 4);
+	CHECK(controllers.GetStep(0, kMod, 3) == 5);
+	CHECK(controllers.GetStep(0, kMod, 4) == -1);
+
+	int bars = 0;
+	int at = 0;
+	CHECK(CControllers::ReadHeader(text, length, bars, at));
+	CHECK(bars == 4);
+	CHECK(at == 1);
+	short steps[CControllers::kMaxSustainStepCount];
+	int controller = -1;
+	CHECK(CControllers::ReadController(text, length, bars, at, controller, steps));
+	CHECK(controller == kMod);
+	CHECK(steps[3] == 5);
+	CHECK(at == length);
+}
+
+void TestATextIsReadWithoutTheControllers() {
+	CControllers controllers;
+	controllers.SetBars(5, 2);
+	controllers.SetStep(5, kSwitch1, 63, 127);
+	char text[CControllers::kMaxTextLength + 1];
+	const int length = controllers.Encode(5, text);
+	int bars = 0;
+	int at = 0;
+	CHECK(CControllers::ReadHeader(text, length, bars, at));
+	CHECK(bars == 2);
+	CHECK(at == 2);
+	short steps[CControllers::kMaxSustainStepCount];
+	int controller = -1;
+	CHECK(CControllers::ReadController(text, length, bars, at, controller, steps));
+	CHECK(controller == kSwitch1);
+	CHECK(steps[63] == 127);
+	CHECK(steps[62] == -1);
+	CHECK(!CControllers::ReadController(text, length, bars, at, controller, steps));
+	CHECK(!CControllers::ReadHeader("", 0, bars, at));
 }
 
 } // namespace
@@ -438,7 +560,7 @@ bool HasSustain(const CControllers& iControllers, int iPattern, int iFrom, const
 
 int SustainStepsHolding(const CControllers& iControllers, int iPattern) {
 	int count = 0;
-	for (int step = 0; step < CControllers::kSustainStepCount; ++step) {
+	for (int step = 0; step < kSustainSteps; ++step) {
 		if (iControllers.GetStep(iPattern, CControllers::kSustain, step) >= 0) {
 			++count;
 		}
@@ -539,6 +661,12 @@ int main() {
 	TestQuantisingMovesThePressesOfTheSustainPedal();
 	TestQuantisedPressesThatOverlapBecomeOne();
 	TestAPressAtTheEndMovesToTheStartOrIsCutOff();
+	TestANewPatternIsFourBarsLong();
+	TestEveryControllerInEveryStepOfSixteenBarsFits();
+	TestStepsAreThirtySecondsOfABar();
+	TestSettingTheLengthEmptiesStepsBeyondIt();
+	TestAnOldTextIsFourBarsLong();
+	TestATextIsReadWithoutTheControllers();
 
 	return ReportChecks("Controllers");
 }

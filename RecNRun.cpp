@@ -9,7 +9,6 @@ const TJBox_Float64 kPPQPerCrotchet = 15360.0;
 const int kBatchFrames = 64;
 // How long KEEP stays lit, and unlit, while it flashes.
 const TJBox_Float64 kKeepFlashSeconds = 0.25;
-const int kBarsPerPattern = 4;
 // A play position further than this from where the previous batch ended is a
 // jump (a semiquaver, as in Launchnik).
 const TJBox_Float64 kJumpTolerance = 3840.0;
@@ -33,7 +32,9 @@ void MakePartName(const char iPrefix[], int iPattern, int iPart, char oName[]) {
 // The display's realtime strings, in the order of CRecNRun's.
 const char* const kDisplayPropertyNames[CRecNRun::kDisplayStringCount] = {
 	"display_notes_1", "display_notes_2", "display_notes_3", "display_notes_4", "display_notes_5",
-	"display_controllers_1", "display_controllers_2", "display_length", "display_duration",
+	"display_controllers_1", "display_controllers_2", "display_controllers_3", "display_controllers_4",
+	"display_controllers_5", "display_controllers_6", "display_controllers_7", "display_controllers_8",
+	"display_length", "display_duration", "display_revision",
 };
 
 // Writes iValue (not negative) as decimal digits to oDigits, which has room
@@ -276,6 +277,7 @@ void CRecNRun::LoadKeptControllers(int iPattern, TJBox_Value iValue) {
 	}
 
 	fControllers.Load(iPattern, fControllerScratch, length);
+	ReconcileBars(iPattern);
 	UpdateControllerTexts();
 	std::memcpy(kept, fControllerText[iPattern], static_cast<size_t>(fControllerTextLength[iPattern]));
 	fKeptControllerTextLength[iPattern] = fControllerTextLength[iPattern];
@@ -297,8 +299,7 @@ void CRecNRun::LoadEverything() {
 	};
 	fSelection.Load(reason,
 		JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fPatternInput, kJBox_CVInputConnected)),
-		JBox_LoadMOMPropertyAsNumber(fPatternInput, kJBox_CVInputValue),
-		JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPlayPos));
+		JBox_LoadMOMPropertyAsNumber(fPatternInput, kJBox_CVInputValue));
 	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
 		LoadKeptPattern(pattern, JBox_LoadMOMPropertyByTag(fCustomProperties, kFirstKeptPatternTag + pattern));
 		LoadKeptControllers(pattern, JBox_LoadMOMPropertyByTag(fCustomProperties, kFirstKeptControllersTag + pattern));
@@ -333,6 +334,7 @@ void CRecNRun::HandleDiff(const TJBox_PropertyDiff& iDiff) {
 				}
 				else {
 					fRec = true;
+					fRecBars = CPattern::kDefaultBars;
 				}
 			}
 		}
@@ -418,6 +420,7 @@ void CRecNRun::LoadKeptPattern(int iPattern, TJBox_Value iValue) {
 		fSounding.EndPatternNotes();
 	}
 	pattern.Load(fScratch, length);
+	ReconcileBars(iPattern);
 	fKeptLength[iPattern] = pattern.TextLength();
 	for (int part = 0; part < kPartCount; ++part) {
 		fPartDirty[iPattern][part] = true;
@@ -430,19 +433,21 @@ void CRecNRun::Render() {
 	const TJBox_Float64 batchTicks = kBatchFrames * ticksPerFrame;
 	const TJBox_Float64 playPos = JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPlayPos);
 	const bool followingTransport = fTransportPlaying;
-	fInputChosen = false;
-	UpdateSelection(playPos);
-	HandleRecordMessage(playPos);
-	const TJBox_Float64 patternStart = fSelection.Start();
+	UpdateSelection();
+	HandleRecordMessage();
 	const int pattern = SelectedPattern();
-	fLength = PatternLength();
+	// Recording into an empty pattern gives it its length.
+	if (fRunning && IsRecOn() && pattern >= 0 && IsEmpty(pattern)) {
+		SetPatternBars(pattern, fRecBars);
+	}
+	fLength = pattern >= 0 ? PatternLength(pattern) : 0;
 
 	// Playback carries on from the previous batch unless the device has just
 	// started running, Reason's transport started or jumped, or the pattern
-	// or its pattern clip changed. Otherwise the pattern's notes end, and so
-	// does recording of notes still held.
+	// changed. Otherwise the pattern's notes end, and so does recording of
+	// notes still held.
 	bool carryOn = fRunning && fWasRunning && followingTransport == fWasFollowingTransport &&
-		pattern == fPreviousPattern && patternStart == fPreviousPatternStart && !fInputChosen;
+		pattern == fPreviousPattern;
 	if (carryOn && followingTransport) {
 		const TJBox_Float64 distance = playPos - (fPreviousPlayPos + fPreviousBatchTicks);
 		carryOn = distance <= kJumpTolerance && distance >= -kJumpTolerance;
@@ -455,12 +460,12 @@ void CRecNRun::Render() {
 		FinishRecordings();
 	}
 
-	// Started with RUN while Reason is stopped, the pattern plays from its
-	// first bar.
+	// The pattern plays in step with the song position. Started with RUN
+	// while Reason is stopped, it plays from its first bar.
 	if (fRunning && !followingTransport && (!fWasRunning || fWasFollowingTransport)) {
 		fOwnPosition = 0.0;
 	}
-	fPosition = followingTransport ? playPos - patternStart : fOwnPosition;
+	fPosition = followingTransport ? playPos : fOwnPosition;
 
 	if (fLiveInput.DuplicateSource() >= 0) {
 		CopyPattern(fLiveInput.DuplicateSource(), fLiveInput.DuplicateDestination(), pattern);
@@ -506,7 +511,6 @@ void CRecNRun::Render() {
 	fWasFollowingTransport = followingTransport;
 	fPreviousPlayPos = playPos;
 	fPreviousBatchTicks = batchTicks;
-	fPreviousPatternStart = patternStart;
 	fPreviousPattern = pattern;
 }
 
@@ -524,6 +528,7 @@ void CRecNRun::CopyPattern(int iSource, int iDestination, int iSelected) {
 	fPatterns[iDestination].Load(fPatterns[iSource].Text(), fPatterns[iSource].TextLength());
 	const int length = fControllers.Encode(iSource, fControllerText[iDestination]);
 	fControllers.Load(iDestination, fControllerText[iDestination], length);
+	SetPatternBars(iDestination, fPatterns[iSource].Bars());
 	AfterReplacing(iDestination);
 }
 
@@ -547,15 +552,16 @@ void CRecNRun::ClearPattern(int iPattern, int iSelected) {
 // on as they are: they are recorded where they were played, once they end.
 // KEEP flashes unless nothing moved.
 void CRecNRun::QuantisePattern(int iPattern, int iSelected) {
-	if (iPattern < 0 || iPattern >= kPatternCount || fLength <= 0) {
+	if (iPattern < 0 || iPattern >= kPatternCount) {
 		return;
 	}
+	const TJBox_Int32 length = PatternLength(iPattern);
 	if (iPattern == iSelected || iPattern == fPreviousPattern) {
 		fSounding.EndPatternNotes();
 	}
 	const TJBox_Int32 semiquaver = static_cast<TJBox_Int32>(kPPQPerCrotchet / 4.0);
-	fPatterns[iPattern].Quantise(semiquaver, fLength);
-	fControllers.QuantiseSustain(iPattern, fLength, semiquaver);
+	fPatterns[iPattern].Quantise(semiquaver, length);
+	fControllers.QuantiseSustain(iPattern, length, semiquaver);
 	AfterReplacing(iPattern);
 }
 
@@ -564,13 +570,7 @@ void CRecNRun::BeforeReplacing(int iPattern, int iSelected) {
 		fSounding.EndPatternNotes();
 	}
 	if (iPattern == fRecordingPattern) {
-		TJBox_Int32 start = static_cast<TJBox_Int32>(PatternPosition(0.0));
-		if (start < 0) {
-			start = 0;
-		}
-		if (start >= fLength) {
-			start = fLength > 0 ? fLength - 1 : 0;
-		}
+		const TJBox_Int32 start = StartInPattern(0.0);
 		for (int note = 0; note < 128; ++note) {
 			if (fRecordingNote[note]) {
 				fRecordingStart[note] = start;
@@ -631,13 +631,7 @@ void CRecNRun::HandleIncomingNote(const TJBox_NoteEvent& iNote, TJBox_Float64 iT
 	const bool recording = IsRecording() && !fPatterns[pattern].IsFull();
 	TJBox_Int32 start = 0;
 	if (recording) {
-		start = static_cast<TJBox_Int32>(PatternPosition(offset));
-		if (start < 0) {
-			start = 0;
-		}
-		if (start >= fLength) {
-			start = fLength - 1;
-		}
+		start = StartInPattern(offset);
 	}
 	// With REC on or armed, the note waits in case the pattern's first bar comes
 	// within a demisemiquaver; only if it cannot wait is it recorded now.
@@ -660,15 +654,20 @@ void CRecNRun::StartRecording(int iNoteNumber, int iVelocity, TJBox_Int32 iStart
 	fRecordingVelocity[iNoteNumber] = static_cast<TJBox_UInt8>(iVelocity);
 }
 
-// The early notes: those struck up to a demisemiquaver before the selected
-// pattern's first bar, if it comes in this batch, are nudged onto it; those
-// that can no longer be are recorded where they were played, if they were
-// struck while recording.
+// The early notes: those struck while armed are nudged onto the moment
+// Launchnik's record message started recording; those struck up to a
+// demisemiquaver before the selected pattern's first bar, if it comes in this
+// batch, are nudged onto it; those that can no longer be are recorded where
+// they were played, if they were struck while recording.
 void CRecNRun::HandleEarlyNotes(TJBox_Float64 iBatchTicks, bool iCarryOn) {
 	const int pattern = SelectedPattern();
+	if (fRecordStarting && IsRecording()) {
+		NudgeOntoRecordStart();
+	}
+	fRecordStarting = false;
 	if (IsRecording()) {
 		// How far into this batch the first bar comes. Just started a hair
-		// past it (a clip launched through the pattern input, on the grid),
+		// past it (the transport started, or another pattern was chosen),
 		// it came a little before.
 		const TJBox_Float64 from = PatternPosition(0.0);
 		TJBox_Float64 distance = fLength - from;
@@ -679,19 +678,7 @@ void CRecNRun::HandleEarlyNotes(TJBox_Float64 iBatchTicks, bool iCarryOn) {
 			const TJBox_Float64 barTime = fElapsed + distance;
 			const int count = fEarlyNotes.TakeNudged(barTime, fTakenNotes);
 			for (int i = 0; i < count; ++i) {
-				const CEarlyNotes::TNote& note = fTakenNotes[i];
-				if (note.fHeld) {
-					if (!fPatterns[pattern].IsFull()) {
-						StartRecording(note.fNoteNumber, note.fVelocity, 0, barTime, pattern);
-					}
-				}
-				else {
-					TJBox_Float64 length = note.fReleased - barTime;
-					if (length < CEarlyNotes::kMinimumNudgedLength) {
-						length = CEarlyNotes::kMinimumNudgedLength;
-					}
-					AddNote(pattern, 0, length, note.fNoteNumber, note.fVelocity);
-				}
+				RecordEarlyNote(fTakenNotes[i], pattern, 0, barTime);
 			}
 		}
 	}
@@ -711,6 +698,64 @@ void CRecNRun::HandleEarlyNotes(TJBox_Float64 iBatchTicks, bool iCarryOn) {
 			AddNote(note.fPattern, start, end - note.fStruck, note.fNoteNumber, note.fVelocity);
 		}
 	}
+}
+
+// Recording a note that waited as if it was struck at iStartTime, at iStart
+// in iPattern; one let go before then still lasts a hemidemisemiquaver.
+void CRecNRun::RecordEarlyNote(const CEarlyNotes::TNote& iNote, int iPattern, TJBox_Int32 iStart, TJBox_Float64 iStartTime) {
+	if (iNote.fHeld) {
+		if (!fPatterns[iPattern].IsFull()) {
+			StartRecording(iNote.fNoteNumber, iNote.fVelocity, iStart, iStartTime, iPattern);
+		}
+		return;
+	}
+	TJBox_Float64 length = iNote.fReleased - iStartTime;
+	if (length < CEarlyNotes::kMinimumNudgedLength) {
+		length = CEarlyNotes::kMinimumNudgedLength;
+	}
+	AddNote(iPattern, iStart, length, iNote.fNoteNumber, iNote.fVelocity);
+}
+
+// Launchnik starts recording at a switch point, which lies on a bar line; its
+// record message arrives a little after it. Notes struck while armed, up to a
+// demisemiquaver before that bar line, are nudged onto it; those struck since
+// are recorded where they were played. A record message far from any bar
+// line starts recording where it arrives.
+void CRecNRun::NudgeOntoRecordStart() {
+	const int pattern = SelectedPattern();
+	const TJBox_Float64 bar = static_cast<TJBox_Float64>(BarLength());
+	TJBox_Float64 delta = 0.0;
+	if (bar > 0.0 && fPosition >= 0.0) {
+		const TJBox_Float64 nearest = static_cast<TJBox_Float64>(static_cast<long long>(fPosition / bar + 0.5)) * bar;
+		delta = nearest - fPosition;
+		if (delta > CEarlyNotes::kWindow || delta < -CEarlyNotes::kWindow) {
+			delta = 0.0;
+		}
+	}
+	const TJBox_Float64 startTime = fElapsed + delta;
+	const int count = fEarlyNotes.TakeFrom(startTime - CEarlyNotes::kWindow, fTakenNotes);
+	for (int i = 0; i < count; ++i) {
+		const CEarlyNotes::TNote& note = fTakenNotes[i];
+		if (note.fStruck <= startTime) {
+			RecordEarlyNote(note, pattern, StartInPattern(delta), startTime);
+		}
+		else {
+			RecordEarlyNote(note, pattern, StartInPattern(note.fStruck - fElapsed), note.fStruck);
+		}
+	}
+}
+
+// Where in the selected pattern iOffset ticks after the start of this batch
+// lies, as a note's start.
+TJBox_Int32 CRecNRun::StartInPattern(TJBox_Float64 iOffset) const {
+	TJBox_Int32 start = static_cast<TJBox_Int32>(PatternPosition(iOffset));
+	if (start < 0) {
+		start = 0;
+	}
+	if (start >= fLength) {
+		start = fLength > 0 ? fLength - 1 : 0;
+	}
+	return start;
 }
 
 void CRecNRun::PlayPattern(TJBox_Float64 iTicksPerFrame) {
@@ -740,7 +785,7 @@ void CRecNRun::PlayPattern(TJBox_Float64 iTicksPerFrame) {
 }
 
 // A note being recorded ends at iEnd (fElapsed), or at the end of the
-// pattern's fourth bar if that comes first.
+// pattern's last bar if that comes first.
 void CRecNRun::FinishRecording(int iNoteNumber, TJBox_Float64 iEnd) {
 	fRecordingNote[iNoteNumber] = false;
 	if (fRecordingPattern < 0 || fRecordingPattern >= kPatternCount) {
@@ -750,7 +795,7 @@ void CRecNRun::FinishRecording(int iNoteNumber, TJBox_Float64 iEnd) {
 }
 
 // Adds a note to a pattern, at least a tick long and cut off at the end of
-// the pattern's fourth bar.
+// the pattern's last bar.
 void CRecNRun::AddNote(int iPattern, TJBox_Int32 iStart, TJBox_Float64 iLength, int iNoteNumber, int iVelocity) {
 	if (iPattern < 0 || iPattern >= kPatternCount) {
 		return;
@@ -759,8 +804,9 @@ void CRecNRun::AddNote(int iPattern, TJBox_Int32 iStart, TJBox_Float64 iLength, 
 	if (length < 1) {
 		length = 1;
 	}
-	if (length > fLength - iStart) {
-		length = fLength - iStart;
+	const TJBox_Int32 patternLength = PatternLength(iPattern);
+	if (length > patternLength - iStart) {
+		length = patternLength - iStart;
 	}
 	if (length < 1) {
 		return;
@@ -841,7 +887,8 @@ void CRecNRun::PublishPatterns() {
 
 // Writes what the display's strings should show of the selected pattern
 // where it differs from what they show; without a selected pattern they are
-// empty.
+// empty. Once all of them show what they should, after any of the mirror
+// changed, the revision changes, so that the display draws again.
 void CRecNRun::PublishDisplay() {
 	const int pattern = SelectedPattern();
 	char length[16];
@@ -849,7 +896,7 @@ void CRecNRun::PublishDisplay() {
 	char duration[16];
 	int durationSize = 0;
 	if (pattern >= 0) {
-		const TJBox_Int32 ticks = PatternLength();
+		const TJBox_Int32 ticks = PatternLength(pattern);
 		lengthSize = WriteDigits(ticks, length);
 		const TJBox_Float64 tempo = JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportTempo);
 		if (tempo > 0.0) {
@@ -857,9 +904,12 @@ void CRecNRun::PublishDisplay() {
 			durationSize = WriteDigits(static_cast<long long>(micros + 0.5), duration);
 		}
 	}
+	bool pending = false;
 	for (int string = 0; string < kDisplayStringCount; ++string) {
 		if (fBatchesSinceDisplayWrite[string] < fBatchesBetweenWrites) {
 			++fBatchesSinceDisplayWrite[string];
+		}
+		if (string == kDisplayRevisionString) {
 			continue;
 		}
 		const char* text = length;
@@ -882,10 +932,25 @@ void CRecNRun::PublishDisplay() {
 		if (size == fShownDisplayLength[string] && std::memcmp(text, fShownDisplay[string], static_cast<size_t>(size)) == 0) {
 			continue;
 		}
+		// The playhead's duration is not part of the mirror.
+		const bool mirror = string != kDisplayDurationString;
+		if (fBatchesSinceDisplayWrite[string] < fBatchesBetweenWrites) {
+			pending = pending || mirror;
+			continue;
+		}
 		JBox_SetRTStringData(fDisplayProperties[string], static_cast<TJBox_SizeT>(size), reinterpret_cast<const TJBox_UInt8*>(text));
 		std::memcpy(fShownDisplay[string], text, static_cast<size_t>(size));
 		fShownDisplayLength[string] = size;
 		fBatchesSinceDisplayWrite[string] = 0;
+		fDisplayRevisionDue = fDisplayRevisionDue || mirror;
+	}
+	if (fDisplayRevisionDue && !pending && fBatchesSinceDisplayWrite[kDisplayRevisionString] >= fBatchesBetweenWrites) {
+		++fDisplayRevision;
+		char revision[16];
+		const int revisionSize = WriteDigits(fDisplayRevision, revision);
+		JBox_SetRTStringData(fDisplayProperties[kDisplayRevisionString], static_cast<TJBox_SizeT>(revisionSize), reinterpret_cast<const TJBox_UInt8*>(revision));
+		fBatchesSinceDisplayWrite[kDisplayRevisionString] = 0;
+		fDisplayRevisionDue = false;
 	}
 }
 
@@ -929,12 +994,12 @@ void CRecNRun::UpdateUnkept() {
 
 // Tells Reason how long the patterns are, for the pattern clips.
 void CRecNRun::UpdatePatternLengths() {
-	if (fLength == fWrittenPatternLength || fLength <= 0) {
-		return;
-	}
-	fWrittenPatternLength = fLength;
 	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
-		JBox_StoreMOMPropertyAsNumber(fPatternObjects[pattern], kJBox_PatternsLength, fLength);
+		const TJBox_Int32 length = PatternLength(pattern);
+		if (length != fWrittenPatternLength[pattern] && length > 0) {
+			fWrittenPatternLength[pattern] = length;
+			JBox_StoreMOMPropertyAsNumber(fPatternObjects[pattern], kJBox_PatternsLength, length);
+		}
 	}
 }
 
@@ -956,10 +1021,10 @@ bool CRecNRun::IsRecording() const {
 }
 
 // Launchnik's record message, ignored while the device is off or bypassed.
-// Record plays the selected pattern from its first bar from now, on the grid,
-// running the device if it is not; notes struck while armed are nudged onto
-// that bar. Stop switches off only what Launchnik switched on.
-void CRecNRun::HandleRecordMessage(TJBox_Float64 iPlayPos) {
+// Record runs the device if it is not, and gives an empty pattern the length
+// of the last length message; notes struck while armed are nudged onto the
+// moment recording starts. Stop switches off only what Launchnik switched on.
+void CRecNRun::HandleRecordMessage() {
 	if (fRecordMessage == CLiveInput::kNoRecordMessage || !CanRun()) {
 		return;
 	}
@@ -973,9 +1038,8 @@ void CRecNRun::HandleRecordMessage(TJBox_Float64 iPlayPos) {
 		case CLiveInput::kRecord:
 			fLaunchnikRec = kLaunchnikRecOn;
 			fRunning = true;
-			fSelection.Relaunch(fTransportPlaying ? iPlayPos : 0.0);
-			fInputChosen = true;
-			fOwnPosition = 0.0;
+			fRecBars = fLiveInput.RecordBars();
+			fRecordStarting = true;
 			break;
 		default:
 			break;
@@ -986,32 +1050,53 @@ int CRecNRun::SelectedPattern() const {
 	return fSelection.Selected();
 }
 
-// Reason's selection or the pattern input's, whichever changed last. A
-// pattern the input chooses plays from its first bar from now; while Reason's
-// transport is stopped, from where the transport starts, or, started with
-// RUN, from now.
-void CRecNRun::UpdateSelection(TJBox_Float64 iPlayPos) {
+// Reason's selection or the pattern input's, whichever changed last.
+void CRecNRun::UpdateSelection() {
 	const CPatternSelection::TReason reason = {
 		static_cast<int>(fPatternIndex),
 		JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPatternStartPos),
 		fPatternClicks,
 	};
-	const bool chosen = fSelection.Update(reason,
+	fSelection.Update(reason,
 		JBox_GetBoolean(JBox_LoadMOMPropertyByTag(fPatternInput, kJBox_CVInputConnected)),
-		JBox_LoadMOMPropertyAsNumber(fPatternInput, kJBox_CVInputValue),
-		iPlayPos);
-	if (chosen) {
-		fInputChosen = true;
-		fOwnPosition = 0.0;
+		JBox_LoadMOMPropertyAsNumber(fPatternInput, kJBox_CVInputValue));
+}
+
+void CRecNRun::SetPatternBars(int iPattern, int iBars) {
+	const int textLength = fPatterns[iPattern].TextLength();
+	fPatterns[iPattern].SetBars(iBars);
+	if (fPatterns[iPattern].TextLength() > 0 || textLength > 0) {
+		MarkChanged(iPattern, 0);
 	}
-	if (fSelection.FromInput() && fTransportPlaying && !fWasFollowingTransport) {
-		fSelection.SetInputStart(iPlayPos);
+	fControllers.SetBars(iPattern, iBars);
+}
+
+void CRecNRun::ReconcileBars(int iPattern) {
+	if (fPatterns[iPattern].NoteCount() > 0) {
+		SetPatternBars(iPattern, fPatterns[iPattern].Bars());
+	}
+	else if (fControllers.HoldsAny(iPattern)) {
+		SetPatternBars(iPattern, fControllers.Bars(iPattern));
 	}
 }
 
-// Four bars of Reason's time signature, a bar being as many of its beats as
-// the numerator says.
-TJBox_Int32 CRecNRun::PatternLength() const {
+// No notes, recorded or being recorded, and no controllers.
+bool CRecNRun::IsEmpty(int iPattern) const {
+	if (fPatterns[iPattern].NoteCount() > 0 || fControllers.HoldsAny(iPattern)) {
+		return false;
+	}
+	if (iPattern == fRecordingPattern) {
+		for (int note = 0; note < 128; ++note) {
+			if (fRecordingNote[note]) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+// A bar is as many of the time signature's beats as its numerator says.
+TJBox_Int32 CRecNRun::BarLength() const {
 	int numerator = static_cast<int>(JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportTimeSignatureNumerator));
 	int denominator = static_cast<int>(JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportTimeSignatureDenominator));
 	if (numerator <= 0 || denominator <= 0) {
@@ -1019,7 +1104,11 @@ TJBox_Int32 CRecNRun::PatternLength() const {
 		denominator = 4;
 	}
 	const TJBox_Int32 beat = static_cast<TJBox_Int32>(kPPQPerCrotchet) * 4 / denominator;
-	return kBarsPerPattern * numerator * beat;
+	return numerator * beat;
+}
+
+TJBox_Int32 CRecNRun::PatternLength(int iPattern) const {
+	return fPatterns[iPattern].Bars() * BarLength();
 }
 
 // Where in the pattern the current batch is, iOffset ticks after its start.
@@ -1029,11 +1118,6 @@ TJBox_Float64 CRecNRun::PatternPosition(TJBox_Float64 iOffset) const {
 	}
 	const TJBox_Float64 length = static_cast<TJBox_Float64>(fLength);
 	TJBox_Float64 position = fPosition + iOffset;
-	// Just before the first bar of a pattern the pattern input chose, which
-	// starts on the grid: not yet playing, rather than at its end.
-	if (position < 0.0 && position > -CPatternSelection::kStartGrid) {
-		return position;
-	}
 	position -= length * static_cast<TJBox_Float64>(static_cast<long long>(position / length));
 	if (position < 0.0) {
 		position += length;

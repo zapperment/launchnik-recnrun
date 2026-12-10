@@ -13,6 +13,9 @@ void* JBox_Export_CreateNativeObject(const char iOperation[], const TJBox_Value 
 	if (std::strcmp(iOperation, "Playhead") == 0) {
 		return new CPlayhead();
 	}
+	if (std::strcmp(iOperation, "DisplayTexts") == 0) {
+		return new TDisplayTexts();
+	}
 	return nullptr;
 }
 

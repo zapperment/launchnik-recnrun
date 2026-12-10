@@ -11,15 +11,14 @@ int CPatternSelection::StepOf(double iValue) {
 	return static_cast<int>(scaled);
 }
 
-void CPatternSelection::Load(const TReason& iReason, bool iConnected, double iValue, double iPlayPos) {
+void CPatternSelection::Load(const TReason& iReason, bool iConnected, double iValue) {
 	fReason = iReason;
 	fFromInput = iConnected;
 	fInputStep = iConnected ? StepOf(iValue) : -1;
 	fInputPattern = fInputStep - 1;
-	SetInputStart(iPlayPos);
 }
 
-bool CPatternSelection::Update(const TReason& iReason, bool iConnected, double iValue, double iPlayPos) {
+bool CPatternSelection::Update(const TReason& iReason, bool iConnected, double iValue) {
 	if (iReason.fIndex != fReason.fIndex || iReason.fStart != fReason.fStart || iReason.fClicks != fReason.fClicks) {
 		fFromInput = false;
 	}
@@ -38,25 +37,10 @@ bool CPatternSelection::Update(const TReason& iReason, bool iConnected, double i
 	fInputStep = step;
 	fFromInput = true;
 	fInputPattern = step - 1;
-	SetInputStart(iPlayPos);
 	return true;
-}
-
-void CPatternSelection::SetInputStart(double iPlayPos) {
-	fInputStart = static_cast<double>(static_cast<long long>(iPlayPos / kStartGrid + (iPlayPos < 0.0 ? -0.5 : 0.5))) * kStartGrid;
-}
-
-void CPatternSelection::Relaunch(double iPlayPos) {
-	fInputPattern = Selected();
-	fFromInput = true;
-	SetInputStart(iPlayPos);
 }
 
 int CPatternSelection::Selected() const {
 	const int index = fFromInput ? fInputPattern : fReason.fIndex;
 	return (index >= 0 && index < kPatternCount) ? index : -1;
-}
-
-double CPatternSelection::Start() const {
-	return fFromInput ? fInputStart : fReason.fStart;
 }

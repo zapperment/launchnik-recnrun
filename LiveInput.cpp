@@ -39,7 +39,8 @@ CLiveInput::CLiveInput()
 	fClearValue(0),
 	fPatternToClear(-1),
 	fQuantiseValue(0),
-	fPatternToQuantise(-1)
+	fPatternToQuantise(-1),
+	fRecordBars(kDefaultBars)
 {
 	for (bool& held : fPolyHeld) {
 		held = false;
@@ -173,6 +174,7 @@ void CLiveInput::ReceiveControl(bool iConnected, float iControl) {
 		fDuplicateValue = 0;
 		fClearValue = 0;
 		fQuantiseValue = 0;
+		fRecordBars = kDefaultBars;
 		fControlValid = false;
 		return;
 	}
@@ -226,6 +228,12 @@ void CLiveInput::ApplyController(int iNumber, int iValue) {
 			fPatternToQuantise = iValue - 1;
 		}
 		fQuantiseValue = iValue;
+		return;
+	}
+	if (iNumber == kLengthNumber) {
+		if (iValue == 1 || iValue == 2 || iValue == 4 || iValue == 8 || iValue == 16) {
+			fRecordBars = iValue;
+		}
 		return;
 	}
 	if (iNumber == kPitchBendLSBNumber) {

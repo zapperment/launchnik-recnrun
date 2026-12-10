@@ -65,6 +65,21 @@ void TestFull() {
 	CHECK(!notes.Strike(100, 100, 100.0, -1, 0.0));
 }
 
+void TestTakenFromTheWindowBeforeRecordingStarts() {
+	CEarlyNotes notes;
+	TNote taken[CEarlyNotes::kMaxNotes];
+	notes.Strike(60, 100, 10000.0 - kWindow - 1.0, -1, 0.0);
+	notes.Strike(62, 100, 10000.0 - kWindow, -1, 0.0);
+	notes.Strike(64, 100, 10020.0, -1, 0.0);
+	// Recording starts at 10,000: 62 is just in time, 64 struck after it,
+	// 60 too early.
+	const int count = notes.TakeFrom(10000.0 - kWindow, taken);
+	CHECK(count == 2);
+	CHECK(taken[0].fNoteNumber == 62);
+	CHECK(taken[1].fNoteNumber == 64);
+	CHECK(notes.Count() == 1);
+}
+
 } // namespace
 
 int main() {
@@ -72,5 +87,6 @@ int main() {
 	TestReleases();
 	TestExpired();
 	TestFull();
+	TestTakenFromTheWindowBeforeRecordingStarts();
 	return ReportChecks("EarlyNotes");
 }

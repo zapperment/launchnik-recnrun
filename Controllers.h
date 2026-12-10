@@ -8,8 +8,9 @@
 // controller outputs emit. Knows nothing of the host, so that it can be
 // tested on the command line.
 //
-// A pattern holds each controller in kStepCount steps (demisemiquavers in four
-// bars of 4/4); a step that has never been recorded holds nothing. Recording
+// A pattern holds each controller in kStepsPerBar steps for each bar of its
+// length (demisemiquavers in 4/4); a step that has never been recorded holds
+// nothing. Recording
 // replaces a controller only in the steps in which it was moved, with the
 // average of its value over the step, a switch with whether it was on at any
 // moment of the step. Where that is not where the controller ended up, the next
@@ -28,8 +29,13 @@
 class CControllers {
 public:
 	static const int kPatternCount = 8;
-	static const int kStepCount = 128;
-	static const int kSustainStepCount = 4 * kStepCount;
+	static const int kStepsPerBar = 32;
+	static const int kSustainStepsPerBar = 4 * kStepsPerBar;
+	// A pattern's length in bars, as CPattern has it, and the most steps.
+	static const int kDefaultBars = 4;
+	static const int kMaxBars = 16;
+	static const int kMaxStepCount = kMaxBars * kStepsPerBar;
+	static const int kMaxSustainStepCount = kMaxBars * kSustainStepsPerBar;
 	static const int kControlCount = 8;
 	static const int kSwitchCount = 8;
 
@@ -53,18 +59,20 @@ public:
 	static const int kPitchBendRest = 8192;
 	static int MaxValue(int iController);
 	static bool IsSwitch(int iController);
-	static int StepCount(int iController);
+	// The steps of a controller in a pattern iBars long.
+	static int StepCount(int iController, int iBars);
 
 	// A pattern's controllers as text, which is how they are kept: empty for
-	// a pattern that holds none, otherwise the format version "1", then for
-	// each controller that holds at least one step, in order, the letter of
+	// a pattern that holds none, otherwise the format version "2", the
+	// pattern's length in bars as one character, then for each controller that holds at least one step, in order, the letter of
 	// its number (A for pitch bend, B for mod wheel, ...), followed by its
 	// steps: pitch bend in three characters each, a switch three steps to a
 	// character, the others in two characters each; six bits to a character
 	// (A-Z, a-z, 0-9, "-", "_"), most significant first. A step that holds
 	// nothing is the largest number its characters can carry, or for a switch
-	// 0 (on is 2, off 1).
-	static const int kMaxTextLength = 1 + (1 + 3 * kStepCount) + 11 * (1 + 2 * kStepCount) + 9 * (1 + (kStepCount + 2) / 3) + (1 + (kSustainStepCount + 2) / 3);
+	// 0 (on is 2, off 1). Version "1" had no length: four bars (see
+	// docs/adr/0004).
+	static const int kMaxTextLength = 2 + (1 + 3 * kMaxStepCount) + 11 * (1 + 2 * kMaxStepCount) + 9 * (1 + (kMaxStepCount + 2) / 3) + (1 + (kMaxSustainStepCount + 2) / 3);
 
 	CControllers();
 
@@ -83,24 +91,31 @@ public:
 	double GetOutput(int iController) const;
 	int GetOutputValue(int iController) const { return fOutput[iController]; }
 
+	// A pattern's length in bars. Setting it empties the steps beyond it.
+	int Bars(int iPattern) const { return fBars[iPattern]; }
+	void SetBars(int iPattern, int iBars);
+
+	// Whether a pattern holds anything of any controller.
+	bool HoldsAny(int iPattern) const;
+
 	// What a pattern holds of a controller in a step, or -1 for nothing.
 	int GetStep(int iPattern, int iController, int iStep) const;
 	void SetStep(int iPattern, int iController, int iStep, int iValue);
 
-	// A pattern's controllers as text, and loading them from a kept text.
-	// Load returns false, and leaves the pattern empty, for a text it cannot
-	// read.
+	// A pattern's controllers as text, and loading them, and the length,
+	// from a kept text. Load returns false, and leaves the pattern empty, for
+	// a text it cannot read; an empty text leaves the length as it is.
 	int Encode(int iPattern, char oText[]) const;
 	bool Load(int iPattern, const char iText[], int iLength);
 
-	// Reading a text without the controllers, as the display does: whether a
-	// text that starts with iFirst is of a version this can read, and the
-	// controller that starts at ioAt (1 for the first), with its
-	// StepCount(oController) steps in oSteps, which has room for
-	// kSustainStepCount; ioAt moves on to the next. False for a text that
-	// cannot be read.
-	static bool IsReadable(char iFirst);
-	static bool ReadController(const char iText[], int iLength, int& ioAt, int& oController, short oSteps[]);
+	// Reading a text without the controllers, as the display does: the
+	// length of a text in bars and where its first controller starts, false
+	// for a text that is empty or cannot be read; and the controller that
+	// starts at ioAt, with its StepCount(oController, iBars) steps in oSteps,
+	// which has room for kMaxSustainStepCount; ioAt moves on to the next.
+	// False for a text that cannot be read.
+	static bool ReadHeader(const char iText[], int iLength, int& oBars, int& oAt);
+	static bool ReadController(const char iText[], int iLength, int iBars, int& ioAt, int& oController, short oSteps[]);
 	void Clear(int iPattern);
 
 	// Moves every press of the sustain pedal in a pattern iLength ticks long
@@ -127,8 +142,9 @@ private:
 	const short* Steps(int iPattern, int iController) const;
 
 	// Sustain's row is not used; its steps are in fSustainSteps.
-	short fSteps[kPatternCount][kControllerCount][kStepCount];
-	short fSustainSteps[kPatternCount][kSustainStepCount];
+	short fSteps[kPatternCount][kControllerCount][kMaxStepCount];
+	short fSustainSteps[kPatternCount][kMaxSustainStepCount];
+	int fBars[kPatternCount];
 	bool fChanged[kPatternCount];
 
 	int fLive[kControllerCount];

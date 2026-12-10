@@ -6,12 +6,14 @@
 
 namespace {
 
-// The places of the values in the display's list in hdgui_2D.lua: the parts
-// of the notes, those of the controllers, then the pattern's length.
-const TJBox_UInt32 kParam_FirstNotes = 0;
-const TJBox_UInt32 kParam_FirstControllers = kParam_FirstNotes + CRecNRun::kPartCount;
-const TJBox_UInt32 kParam_Length = kParam_FirstControllers + CRecNRun::kControllerPartCount;
-const TJBox_UInt32 kParamCount = kParam_Length + 1;
+// The places of the values in the display's list in hdgui_2D.lua: the
+// pattern's length, and the revision of the mirror, which changes whenever
+// the mirror does. The parts of the mirror are loaded without being listed,
+// since each value a display this large lists makes the rack window slower
+// to build (docs/adr/0003).
+const TJBox_UInt32 kParam_Length = 0;
+const TJBox_UInt32 kParam_Texts = 2;
+const TJBox_UInt32 kParamCount = 3;
 
 // The layout, in pixels of the panel from the top left corner of the
 // display's image; the display counts in units of five pixels, which
@@ -92,16 +94,26 @@ public:
 	}
 };
 
-// Appends the parts iFirst to iFirst + iCount - 1 to oText, which has room
-// for iCount parts and a terminating zero; returns the text's length.
-int LoadParts(const TJBox_DisplayArgs& iArgs, TJBox_UInt32 iFirst, int iCount, char oText[]) {
+// Appends the parts <iPrefix>1 to <iPrefix><iCount> of the mirror to oText,
+// which has room for iCount parts and a terminating zero; returns the text's
+// length.
+int LoadParts(const char iPrefix[], int iCount, char oText[]) {
+	const TJBox_ObjectRef customProperties = JBox_GetMotherboardObjectRef("/custom_properties");
 	int length = 0;
 	for (int part = 0; part < iCount; ++part) {
-		TJBox_UInt32 size = JBox_GetStringLength(iArgs.fParams[iFirst + part]);
+		char name[32];
+		int at = 0;
+		for (int i = 0; iPrefix[i] != 0; ++i) {
+			name[at++] = iPrefix[i];
+		}
+		name[at++] = static_cast<char>('1' + part);
+		name[at] = 0;
+		const TJBox_Value value = JBox_LoadMOMProperty(JBox_MakePropertyRef(customProperties, name));
+		TJBox_UInt32 size = JBox_GetStringLength(value);
 		if (size > static_cast<TJBox_UInt32>(CRecNRun::kPartSize)) {
 			size = CRecNRun::kPartSize;
 		}
-		JBox_GetSubstring(iArgs.fParams[iFirst + part], 0, size, oText + length);
+		JBox_GetSubstring(value, 0, size, oText + length);
 		length += static_cast<int>(size);
 	}
 	oText[length] = 0;
@@ -133,10 +145,15 @@ void DrawDisplay(const TJBox_DisplayArgs& iArgs) {
 	if (iArgs.fDisplayInfo.fParamCount < kParamCount) {
 		return;
 	}
-	char notes[CRecNRun::kPartCount * CRecNRun::kPartSize + 1];
-	char controllers[CRecNRun::kControllerPartCount * CRecNRun::kPartSize + 1];
-	const int notesLength = LoadParts(iArgs, kParam_FirstNotes, CRecNRun::kPartCount, notes);
-	const int controllersLength = LoadParts(iArgs, kParam_FirstControllers, CRecNRun::kControllerPartCount, controllers);
+	static_assert(CRecNRun::kPartCount < 10 && CRecNRun::kControllerPartCount < 10, "part numbers are one digit");
+	TDisplayTexts* texts = static_cast<TDisplayTexts*>(JBox_GetNativeObjectRW(iArgs.fParams[kParam_Texts]));
+	if (texts == nullptr) {
+		return;
+	}
+	char* notes = texts->fNotes;
+	char* controllers = texts->fControllers;
+	const int notesLength = LoadParts("display_notes_", CRecNRun::kPartCount, notes);
+	const int controllersLength = LoadParts("display_controllers_", CRecNRun::kControllerPartCount, controllers);
 	const CDisplay::TArea area = {
 		kContentLeft, kContentTop, kContentRight, kContentBottom, kContentLeft + kLabelWidth + kLabelGap,
 	};
