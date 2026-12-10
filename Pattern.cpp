@@ -2,7 +2,8 @@
 
 namespace {
 
-const char kFormatVersion = '1';
+const char kFormatVersion = '2';
+const char kOldFormatVersion = '1';
 
 const char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -28,7 +29,7 @@ int DigitValue(char iCharacter) {
 
 void EncodeNote(const TRecordedNote& iNote, char oText[]) {
 	const TJBox_UInt64 bits =
-		(static_cast<TJBox_UInt64>(iNote.fStart) << 36) |
+		(static_cast<TJBox_UInt64>(iNote.fStart) << 37) |
 		(static_cast<TJBox_UInt64>(iNote.fLength) << 14) |
 		(static_cast<TJBox_UInt64>(iNote.fNoteNumber) << 7) |
 		static_cast<TJBox_UInt64>(iNote.fVelocity);
@@ -37,7 +38,8 @@ void EncodeNote(const TRecordedNote& iNote, char oText[]) {
 	}
 }
 
-bool DecodeNote(const char iText[], TRecordedNote& oNote) {
+// A note of version iVersion: 23 bits for start and length, 22 in version 1.
+bool DecodeNote(const char iText[], char iVersion, TRecordedNote& oNote) {
 	TJBox_UInt64 bits = 0;
 	for (int i = 0; i < CPattern::kNoteTextLength; ++i) {
 		const int digit = DigitValue(iText[i]);
@@ -46,8 +48,10 @@ bool DecodeNote(const char iText[], TRecordedNote& oNote) {
 		}
 		bits = (bits << 6) | static_cast<TJBox_UInt64>(digit);
 	}
-	oNote.fStart = static_cast<TJBox_Int32>((bits >> 36) & CPattern::kMaxPosition);
-	oNote.fLength = static_cast<TJBox_Int32>((bits >> 14) & CPattern::kMaxPosition);
+	const int positionBits = iVersion == kOldFormatVersion ? 22 : 23;
+	const TJBox_UInt64 mask = (static_cast<TJBox_UInt64>(1) << positionBits) - 1;
+	oNote.fStart = static_cast<TJBox_Int32>((bits >> (14 + positionBits)) & mask);
+	oNote.fLength = static_cast<TJBox_Int32>((bits >> 14) & mask);
 	oNote.fNoteNumber = static_cast<TJBox_UInt8>((bits >> 7) & 127);
 	oNote.fVelocity = static_cast<TJBox_UInt8>(bits & 127);
 	return oNote.fLength > 0 && oNote.fVelocity > 0;
@@ -55,12 +59,38 @@ bool DecodeNote(const char iText[], TRecordedNote& oNote) {
 
 } // namespace
 
-bool CPattern::IsReadable(char iFirst) {
-	return iFirst == kFormatVersion;
+bool CPattern::IsBars(int iBars) {
+	return iBars == 1 || iBars == 2 || iBars == 4 || iBars == 8 || iBars == 16;
 }
 
-bool CPattern::ReadNote(const char iText[], TRecordedNote& oNote) {
-	return DecodeNote(iText, oNote);
+bool CPattern::ReadInfo(const char iText[], int iLength, TTextInfo& oInfo) {
+	if (iLength <= 0) {
+		return false;
+	}
+	oInfo.fVersion = iText[0];
+	if (iText[0] == kOldFormatVersion) {
+		oInfo.fBars = kDefaultBars;
+		oInfo.fFirstNoteAt = 1;
+		return true;
+	}
+	if (iText[0] != kFormatVersion || iLength < 2 || !IsBars(DigitValue(iText[1]))) {
+		return false;
+	}
+	oInfo.fBars = DigitValue(iText[1]);
+	oInfo.fFirstNoteAt = 2;
+	return true;
+}
+
+bool CPattern::ReadNote(const char iText[], const TTextInfo& iInfo, TRecordedNote& oNote) {
+	return DecodeNote(iText, iInfo.fVersion, oNote);
+}
+
+void CPattern::SetBars(int iBars) {
+	if (!IsBars(iBars) || iBars == fBars) {
+		return;
+	}
+	fBars = iBars;
+	Encode();
 }
 
 void CPattern::Clear() {
@@ -71,12 +101,14 @@ void CPattern::Clear() {
 
 void CPattern::Load(const char iText[], int iLength) {
 	Clear();
-	if (iLength <= 0 || iText[0] != kFormatVersion) {
+	TTextInfo info;
+	if (!ReadInfo(iText, iLength, info)) {
 		return;
 	}
-	for (int at = 1; at + kNoteTextLength <= iLength; at += kNoteTextLength) {
+	fBars = info.fBars;
+	for (int at = info.fFirstNoteAt; at + kNoteTextLength <= iLength; at += kNoteTextLength) {
 		TRecordedNote note;
-		if (DecodeNote(iText + at, note)) {
+		if (DecodeNote(iText + at, info.fVersion, note)) {
 			Add(note);
 		}
 	}
@@ -91,7 +123,8 @@ bool CPattern::Add(const TRecordedNote& iNote) {
 	++fNoteCount;
 	if (fTextLength == 0) {
 		fText[0] = kFormatVersion;
-		fTextLength = 1;
+		fText[1] = kDigits[fBars];
+		fTextLength = 2;
 	}
 	EncodeNote(iNote, fText + fTextLength);
 	fTextLength += kNoteTextLength;
@@ -147,7 +180,8 @@ void CPattern::Encode() {
 		return;
 	}
 	fText[0] = kFormatVersion;
-	fTextLength = 1;
+	fText[1] = kDigits[fBars];
+	fTextLength = 2;
 	for (int i = 0; i < fNoteCount; ++i) {
 		EncodeNote(fNotes[i], fText + fTextLength);
 		fTextLength += kNoteTextLength;

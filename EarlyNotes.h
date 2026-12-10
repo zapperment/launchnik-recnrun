@@ -44,6 +44,10 @@ public:
 	// oNotes. Returns how many.
 	int TakeNudged(double iStart, TNote oNotes[kMaxNotes]);
 
+	// Takes out the notes struck at iFrom or later, in the order they were
+	// struck: those waiting when recording starts.
+	int TakeFrom(double iFrom, TNote oNotes[kMaxNotes]);
+
 	// Takes out the notes that can no longer be nudged by a first bar at
 	// iNextStart or later.
 	int TakeExpired(double iNextStart, TNote oNotes[kMaxNotes]);

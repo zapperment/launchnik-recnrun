@@ -19,7 +19,7 @@ local function with_keep_values(own)
 		table.insert(values, "/custom_properties/pattern_" .. pattern)
 	end
 	for pattern = 1, 8 do
-		for part = 1, 2 do
+		for part = 1, 8 do
 			table.insert(values, "/custom_properties/controllers_" .. pattern .. "_part_" .. part)
 		end
 	end
@@ -108,17 +108,15 @@ end
 -- An invisible strip that stands for the controls and switches, since the
 -- host wants a widget on the front panel for every Remote item.
 -- The display is drawn by DisplayPanel.cpp, which finds its values by their
--- place in this list: the parts of the selected pattern's notes, those of its
--- controllers, then its length (docs/adr/0003). One unit of its coordinate
--- system is five pixels of the panel.
-local display_values = {}
-for part = 1, 5 do
-	table.insert(display_values, "/custom_properties/display_notes_" .. part)
-end
-for part = 1, 2 do
-	table.insert(display_values, "/custom_properties/display_controllers_" .. part)
-end
-table.insert(display_values, "/custom_properties/display_length")
+-- place in this list: the selected pattern's length, the revision of the
+-- mirror of it, and room for its texts; it loads the mirror itself, so that
+-- it lists few values (docs/adr/0003). One unit of its coordinate system is
+-- five pixels of the panel.
+local display_values = {
+	"/custom_properties/display_length",
+	"/custom_properties/display_revision",
+	"/custom_properties/display_texts",
+}
 table.insert(front_widgets, jbox.custom_display{
 	graphics = { node = "DisplayArea" },
 	background = "transparent",

@@ -111,6 +111,121 @@ void TestNotesBeyondThePatternStayWhereTheyAre() {
 	CHECK(IsNote(pattern.Note(0), kLength + 100, 1000, 60, 90));
 }
 
+const char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+// A note as version "1" kept it: 22 bits each for start and length.
+void AppendOldNote(char* ioText, int& ioLength, TJBox_Int32 iStart, TJBox_Int32 iLength, int iNoteNumber, int iVelocity) {
+	const unsigned long long bits = (static_cast<unsigned long long>(iStart) << 36) | (static_cast<unsigned long long>(iLength) << 14) |
+		(static_cast<unsigned long long>(iNoteNumber) << 7) | static_cast<unsigned long long>(iVelocity);
+	for (int i = 0; i < 10; ++i) {
+		ioText[ioLength++] = kDigits[(bits >> (54 - 6 * i)) & 63];
+	}
+	ioText[ioLength] = 0;
+}
+
+void TestANewPatternIsFourBarsLong() {
+	CPattern pattern;
+	CHECK(pattern.Bars() == 4);
+}
+
+void TestTheTextCarriesTheLength() {
+	CPattern pattern;
+	pattern.SetBars(2);
+	pattern.Add(Note(100, 1000, 60, 90));
+	CHECK(pattern.Text()[0] == '2');
+	CHECK(pattern.Text()[1] == kDigits[2]);
+	CHECK(pattern.TextLength() == 2 + CPattern::kNoteTextLength);
+	CPattern loaded;
+	loaded.Load(pattern.Text(), pattern.TextLength());
+	CHECK(loaded.Bars() == 2);
+	CHECK(loaded.NoteCount() == 1);
+	CHECK(IsNote(loaded.Note(0), 100, 1000, 60, 90));
+	CHECK(SameText(loaded, pattern));
+}
+
+void TestAPatternWithoutNotesHasNoText() {
+	// Its length does not count until something is recorded into it.
+	CPattern pattern;
+	pattern.SetBars(8);
+	CHECK(pattern.TextLength() == 0);
+	CHECK(pattern.Bars() == 8);
+}
+
+void TestSettingTheLengthRewritesTheText() {
+	CPattern pattern;
+	pattern.Add(Note(100, 1000, 60, 90));
+	pattern.SetBars(16);
+	CHECK(pattern.Text()[1] == kDigits[16]);
+	CPattern loaded;
+	loaded.Load(pattern.Text(), pattern.TextLength());
+	CHECK(loaded.Bars() == 16);
+	CHECK(IsNote(loaded.Note(0), 100, 1000, 60, 90));
+}
+
+void TestAnOldTextIsFourBarsLong() {
+	char text[64] = "1";
+	int length = 1;
+	AppendOldNote(text, length, 100, 1000, 60, 90);
+	AppendOldNote(text, length, (1 << 22) - 1, 2000, 61, 127);
+	CPattern pattern;
+	pattern.SetBars(8);
+	pattern.Load(text, length);
+	CHECK(pattern.Bars() == 4);
+	CHECK(pattern.NoteCount() == 2);
+	CHECK(IsNote(pattern.Note(0), 100, 1000, 60, 90));
+	CHECK(IsNote(pattern.Note(1), (1 << 22) - 1, 2000, 61, 127));
+	// Kept again, it is of the new version.
+	CHECK(pattern.Text()[0] == '2');
+
+	CPattern::TTextInfo info;
+	CHECK(CPattern::ReadInfo(text, length, info));
+	CHECK(info.fBars == 4);
+	TRecordedNote note;
+	CHECK(CPattern::ReadNote(text + info.fFirstNoteAt, info, note));
+	CHECK(IsNote(note, 100, 1000, 60, 90));
+}
+
+void TestSixteenBarsOfSixteenTwoFit() {
+	const TJBox_Int32 bars = 16 * 16 * 2 * 15360;
+	CPattern pattern;
+	pattern.SetBars(16);
+	CHECK(pattern.Add(Note(bars - 60000, 59999, 60, 90)));
+	CHECK(bars - 1 <= CPattern::kMaxPosition);
+	CPattern loaded;
+	loaded.Load(pattern.Text(), pattern.TextLength());
+	CHECK(IsNote(loaded.Note(0), bars - 60000, 59999, 60, 90));
+}
+
+void TestATextIsReadWithoutAPattern() {
+	CPattern pattern;
+	pattern.SetBars(1);
+	pattern.Add(Note(7, 8, 9, 10));
+	CPattern::TTextInfo info;
+	CHECK(CPattern::ReadInfo(pattern.Text(), pattern.TextLength(), info));
+	CHECK(info.fBars == 1);
+	CHECK(info.fFirstNoteAt == 2);
+	TRecordedNote note;
+	CHECK(CPattern::ReadNote(pattern.Text() + info.fFirstNoteAt, info, note));
+	CHECK(IsNote(note, 7, 8, 9, 10));
+	CHECK(!CPattern::ReadInfo("", 0, info));
+	CHECK(!CPattern::ReadInfo("3A", 2, info));
+	// A length that is not one of the five is not read.
+	CHECK(!CPattern::ReadInfo("2D", 2, info));
+	CHECK(!CPattern::ReadInfo("2", 1, info));
+}
+
+void TestATextOfAnUnknownLengthGivesAnEmptyPattern() {
+	CPattern pattern;
+	pattern.Add(Note(7, 8, 9, 10));
+	char text[64];
+	for (int i = 0; i < pattern.TextLength(); ++i) {
+		text[i] = pattern.Text()[i];
+	}
+	text[1] = kDigits[3];
+	pattern.Load(text, pattern.TextLength());
+	CHECK(pattern.NoteCount() == 0);
+}
+
 } // namespace
 
 int main() {
@@ -122,6 +237,14 @@ int main() {
 	TestTheTextFollowsTheNotes();
 	TestAnEmptyPatternStaysEmpty();
 	TestNotesBeyondThePatternStayWhereTheyAre();
+	TestANewPatternIsFourBarsLong();
+	TestTheTextCarriesTheLength();
+	TestAPatternWithoutNotesHasNoText();
+	TestSettingTheLengthRewritesTheText();
+	TestAnOldTextIsFourBarsLong();
+	TestSixteenBarsOfSixteenTwoFit();
+	TestATextIsReadWithoutAPattern();
+	TestATextOfAnUnknownLengthGivesAnEmptyPattern();
 
 	return ReportChecks("Pattern");
 }

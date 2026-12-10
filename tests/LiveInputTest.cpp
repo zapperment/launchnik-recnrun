@@ -379,6 +379,33 @@ void TestQuantiseMessagesArrive() {
 	CHECK(NextQuantise(sender, input) == 7);
 }
 
+void TestLengthMessagesArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	// Four bars until one arrives.
+	CHECK(input.RecordBars() == 4);
+	Connect(sender, input, received);
+	sender.Controller(CLiveInput::kLengthNumber, 2);
+	Run(sender, input, received, 3);
+	CHECK(input.RecordBars() == 2);
+	// It is no controller, and it lasts until the next one.
+	CHECK(input.ControllerChangeCount() == 0);
+	sender.Controller(CLiveInput::kRecordNumber, 127);
+	Run(sender, input, received, 3);
+	CHECK(input.RecordBars() == 2);
+	sender.Controller(CLiveInput::kLengthNumber, 16);
+	Run(sender, input, received, 3);
+	CHECK(input.RecordBars() == 16);
+	// A length that is not one of the five changes nothing.
+	sender.Controller(CLiveInput::kLengthNumber, 3);
+	Run(sender, input, received, 3);
+	CHECK(input.RecordBars() == 16);
+	// Unplugging makes it four bars again.
+	input.Receive(true, -0.5f, true, -0.5f, false, 0.0f);
+	CHECK(input.RecordBars() == 4);
+}
+
 void TestOrdinaryCVOnTheControlInputIsIgnored() {
 	CLiveInput input;
 	input.Receive(false, 0.0f, false, 0.0f, true, 0.5f);
@@ -401,6 +428,7 @@ int main() {
 	TestDuplicateMessagesArrive();
 	TestClearMessagesArrive();
 	TestQuantiseMessagesArrive();
+	TestLengthMessagesArrive();
 	TestRecordMessagesArrive();
 	TestOrdinaryCVOnTheControlInputIsIgnored();
 

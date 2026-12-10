@@ -54,3 +54,9 @@ int CEarlyNotes::TakeExpired(double iNextStart, TNote oNotes[kMaxNotes]) {
 		return iNextStart - iNote.fStruck > kWindow;
 	}, oNotes);
 }
+
+int CEarlyNotes::TakeFrom(double iFrom, TNote oNotes[kMaxNotes]) {
+	return Take([iFrom](const TNote& iNote) {
+		return iNote.fStruck >= iFrom;
+	}, oNotes);
+}

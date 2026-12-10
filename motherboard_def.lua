@@ -26,14 +26,14 @@ format_version = "4.0"
 --
 -- Recorded controllers are kept the same way, in the strings controllers_1 to
 -- controllers_8, shown in controllers_<n>_part_<k>; Controllers.h describes
--- their text, at most 3,781 characters, so two parts each.
+-- their text, at most 15,046 characters for 16 bars, so eight parts each.
 
 local PATTERN_COUNT = 8
--- A pattern's text has at most 1 + 1,000 x 10 characters. Recon allows at
+-- A pattern's text has at most 2 + 1,000 x 10 characters. Recon allows at
 -- most 2,048 characters in a realtime string, so it is shown in five parts.
 local PART_COUNT = 5
 local PART_SIZE = 2048
-local CONTROLLER_PART_COUNT = 2
+local CONTROLLER_PART_COUNT = 8
 
 local document_properties = {
 	on = jbox.boolean{
@@ -191,6 +191,7 @@ end
 -- The display shows the selected pattern from strings of its own, which the
 -- realtime code writes: the parts of its notes and of its controllers, as in
 -- the strings above, and its length in ticks as digits (docs/adr/0003).
+-- The controllers of a 16-bar pattern take up to eight parts (docs/adr/0004).
 for part = 1, PART_COUNT do
 	realtime_properties["display_notes_" .. part] = jbox.string{
 		max_size = PART_SIZE,
@@ -210,6 +211,12 @@ realtime_properties.display_length = jbox.string{
 realtime_properties.display_duration = jbox.string{
 	max_size = 16,
 }
+-- Changed once the realtime code has written the mirror after it changed, so
+-- that the display, which lists only this and the length and loads the rest
+-- itself, draws again (docs/adr/0003).
+realtime_properties.display_revision = jbox.string{
+	max_size = 16,
+}
 
 custom_properties = jbox.property_set{
 	document_owner = {
@@ -224,6 +231,12 @@ custom_properties = jbox.property_set{
 			-- (see Playhead.h).
 			playhead = jbox.native_object{
 				default = { "Playhead", {} },
+				access = "panel-only",
+			},
+			-- Room for the display's texts while it draws them (see
+			-- DisplayPanel.h).
+			display_texts = jbox.native_object{
+				default = { "DisplayTexts", {} },
 				access = "panel-only",
 			},
 		},

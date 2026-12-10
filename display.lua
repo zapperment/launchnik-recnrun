@@ -15,7 +15,7 @@ end
 --   the kept controllers controllers_1 to controllers_8.
 local PATTERN_COUNT = 8
 local PART_COUNT = 5
-local CONTROLLER_PART_COUNT = 2
+local CONTROLLER_PART_COUNT = 8
 
 -- Adds to `changes` a copy of the notes and controllers of each pattern with
 -- some not yet kept; `first` is the index of unkept in props. Returns whether

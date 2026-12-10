@@ -44,30 +44,32 @@ int LaneOf(int iController) {
 // Calls iVisit for each note of a text that can be read.
 template <typename TVisit>
 void ForEachNote(const char iNotes[], int iLength, TVisit iVisit) {
-	if (iLength <= 0 || !CPattern::IsReadable(iNotes[0])) {
+	CPattern::TTextInfo info;
+	if (!CPattern::ReadInfo(iNotes, iLength, info)) {
 		return;
 	}
-	for (int at = CPattern::kFirstNoteAt; at + CPattern::kNoteTextLength <= iLength; at += CPattern::kNoteTextLength) {
+	for (int at = info.fFirstNoteAt; at + CPattern::kNoteTextLength <= iLength; at += CPattern::kNoteTextLength) {
 		TRecordedNote note;
-		if (CPattern::ReadNote(iNotes + at, note)) {
+		if (CPattern::ReadNote(iNotes + at, info, note)) {
 			iVisit(note);
 		}
 	}
 }
 
-// Calls iVisit with each controller of a text and its steps, until the text
-// cannot be read.
+// Calls iVisit with each controller of a text, its steps and the length of
+// the text in bars, until the text cannot be read.
 template <typename TVisit>
 void ForEachController(const char iControllers[], int iLength, TVisit iVisit) {
 	// iVisit may change the steps it gets.
-	if (iLength <= 0 || !CControllers::IsReadable(iControllers[0])) {
+	int bars = 0;
+	int at = 0;
+	if (!CControllers::ReadHeader(iControllers, iLength, bars, at)) {
 		return;
 	}
-	int at = 1;
-	short steps[CControllers::kSustainStepCount];
+	short steps[CControllers::kMaxSustainStepCount];
 	int controller = 0;
-	while (CControllers::ReadController(iControllers, iLength, at, controller, steps)) {
-		iVisit(controller, steps);
+	while (CControllers::ReadController(iControllers, iLength, bars, at, controller, steps)) {
+		iVisit(controller, steps, bars);
 	}
 }
 
@@ -76,11 +78,11 @@ void ForEachController(const char iControllers[], int iLength, TVisit iVisit) {
 // that holds something, from the end of the pattern round to its start, as
 // it loops. Sustain does not: in a step that holds nothing, the live pedal is
 // in charge.
-void HoldValues(int iController, short ioSteps[]) {
+void HoldValues(int iController, int iBars, short ioSteps[]) {
 	if (iController == CControllers::kSustain) {
 		return;
 	}
-	const int stepCount = CControllers::StepCount(iController);
+	const int stepCount = CControllers::StepCount(iController, iBars);
 	short held = -1;
 	for (int step = 0; step < stepCount; ++step) {
 		if (ioSteps[step] >= 0) {
@@ -101,9 +103,9 @@ void HoldValues(int iController, short ioSteps[]) {
 // bottom of the lane, or for pitch bend from its middle; a switch is a block
 // wherever it is on. Steps that hold nothing show the value held, except for
 // sustain, where they draw nothing.
-void PaintSteps(int iController, short iSteps[], const CDisplay::TArea& iArea, const CDisplay::TLane& iLane, CDisplay::IPainter& ioPainter) {
-	HoldValues(iController, iSteps);
-	const int stepCount = CControllers::StepCount(iController);
+void PaintSteps(int iController, int iBars, short iSteps[], const CDisplay::TArea& iArea, const CDisplay::TLane& iLane, CDisplay::IPainter& ioPainter) {
+	HoldValues(iController, iBars, iSteps);
+	const int stepCount = CControllers::StepCount(iController, iBars);
 	const float stepWidth = (iArea.fRight - iArea.fDataLeft) / static_cast<float>(stepCount);
 	const float height = iLane.fBottom - iLane.fTop;
 	const float middle = iLane.fTop + height / 2.0f;
@@ -222,8 +224,8 @@ void CDisplay::Paint(const char iNotes[], int iNotesLength, const char iControll
 	});
 	shown[kNotesLane] = highest >= 0;
 	shown[kVelocityLane] = highest >= 0;
-	ForEachController(iControllers, iControllersLength, [&](int iController, const short iSteps[]) {
-		for (int step = 0; step < CControllers::StepCount(iController); ++step) {
+	ForEachController(iControllers, iControllersLength, [&](int iController, const short iSteps[], int iBars) {
+		for (int step = 0; step < CControllers::StepCount(iController, iBars); ++step) {
 			if (iSteps[step] >= 0) {
 				shown[LaneOf(iController)] = true;
 				return;
@@ -269,7 +271,7 @@ void CDisplay::Paint(const char iNotes[], int iNotesLength, const char iControll
 			ioPainter.FillRect(left, velocityLane.fBottom - velocityHeight * static_cast<float>(iNote.fVelocity) / 127.0f, barRight, velocityLane.fBottom);
 		});
 	}
-	ForEachController(iControllers, iControllersLength, [&](int iController, short iSteps[]) {
-		PaintSteps(iController, iSteps, iArea, lanes[LaneOf(iController)], ioPainter);
+	ForEachController(iControllers, iControllersLength, [&](int iController, short iSteps[], int iBars) {
+		PaintSteps(iController, iBars, iSteps, iArea, lanes[LaneOf(iController)], ioPainter);
 	});
 }

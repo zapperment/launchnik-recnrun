@@ -287,6 +287,40 @@ void TestEveryLaneHasALabelAndController() {
 	CHECK(std::strcmp(CDisplay::Label(CDisplay::kLaneCount - 1), "SWITCH 8") == 0);
 }
 
+void TestASixteenBarPatternIsPaintedInItsOwnSteps() {
+	CControllers controllers;
+	controllers.SetBars(0, 16);
+	// The mod wheel at 127 in step 500 of 512 only, and 0 in 501.
+	controllers.SetStep(0, CControllers::kModWheel, 500, 127);
+	controllers.SetStep(0, CControllers::kModWheel, 501, 0);
+	char text[CControllers::kMaxTextLength + 1];
+	const int length = controllers.Encode(0, text);
+	CRecorder recorder;
+	CDisplay::Paint("", 0, text, length, 16 * 4 * 15360, kArea, recorder);
+
+	bool shown[CDisplay::kLaneCount] = {};
+	shown[CDisplay::kModWheelLane] = true;
+	CDisplay::TLane lanes[CDisplay::kLaneCount];
+	CDisplay::Arrange(shown, 0.0f, 1383.0f, lanes);
+	const float step = 2389.0f / 512.0f;
+	const CDisplay::TLane& wheel = lanes[CDisplay::kModWheelLane];
+	CHECK(recorder.HasRect(300.0f + 500.0f * step, wheel.fTop, 300.0f + 501.0f * step, wheel.fBottom));
+}
+
+void TestTheNotesOfAOneBarPatternSpanTheDisplay() {
+	CPattern pattern;
+	pattern.SetBars(1);
+	pattern.Add(Note(0, 2 * 15360, 60, 127));
+	CRecorder recorder;
+	CDisplay::Paint(pattern.Text(), pattern.TextLength(), "", 0, 4 * 15360, kArea, recorder);
+	// Half the bar.
+	bool found = false;
+	for (int i = 0; i < recorder.fRectCount; ++i) {
+		found = found || (Near(recorder.fRects[i].fLeft, 300.0f) && Near(recorder.fRects[i].fRight, 300.0f + 2389.0f / 2.0f));
+	}
+	CHECK(found);
+}
+
 } // namespace
 
 int main() {
@@ -303,5 +337,7 @@ int main() {
 	TestAControllerKeepsItsValueRoundTheEnd();
 	TestSustainIsPaintedInItsFinerSteps();
 	TestEveryLaneHasALabelAndController();
+	TestASixteenBarPatternIsPaintedInItsOwnSteps();
+	TestTheNotesOfAOneBarPatternSpanTheDisplay();
 	return ReportChecks("Display");
 }

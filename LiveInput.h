@@ -46,6 +46,10 @@ public:
 	// Launchnik's quantise message (see Launchnik's ADR 0018): 0 for none,
 	// 1..8 for the pattern to quantise, followed by 0.
 	static const int kQuantiseNumber = 105;
+	// Launchnik's length message (see Launchnik's ADR 0014): the length of
+	// its switch intervals in bars, 1, 2, 4, 8 or 16, sent before a record.
+	static const int kLengthNumber = 106;
+	static const int kDefaultBars = 4;
 	static const int kNumberChannel = 0;
 	static const int kValueChannel = 1;
 
@@ -80,6 +84,9 @@ public:
 	// The pattern, 0..7, that the quantise message of the last batch asks to
 	// quantise, or -1 if there was none.
 	int PatternToQuantise() const { return fPatternToQuantise; }
+	// The length the last length message brought, in bars; four bars until
+	// one arrives, and once the control input is unplugged.
+	int RecordBars() const { return fRecordBars; }
 
 private:
 	void AddNote(int iNoteNumber, int iVelocity);
@@ -121,4 +128,5 @@ private:
 	int fPatternToClear;
 	int fQuantiseValue;
 	int fPatternToQuantise;
+	int fRecordBars;
 };

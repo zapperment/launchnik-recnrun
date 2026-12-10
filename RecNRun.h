@@ -41,12 +41,19 @@
 // is doing (CONTEXT.md, "Duplicate message").
 //
 // The display shows the selected pattern from realtime strings of its own,
-// a mirror of the selected pattern's texts and its length in ticks, so that
-// it lists only those (docs/adr/0003); DisplayPanel.cpp draws it.
+// a mirror of the selected pattern's texts and its length in ticks; it lists
+// only the length and a revision, which changes once the mirror is written,
+// and loads the mirror itself (docs/adr/0003). DisplayPanel.cpp draws it.
+//
+// Every pattern plays in step with the song position: its first bar falls
+// on bar 1 of the song and again each time its length has gone by, however
+// it starts. Its length, 1 to 16 bars, is decided when recording starts into
+// it while it is empty, and kept in its texts (docs/adr/0004).
 //
 // Notes struck while REC is on wait in CEarlyNotes for a demisemiquaver
 // before they are recorded, so that one struck a hair before the pattern's
-// first bar can be nudged onto it (CONTEXT.md, "Nudge").
+// first bar can be nudged onto it, and one struck while armed onto the
+// moment recording starts (CONTEXT.md, "Nudge").
 class CRecNRun {
 public:
 	explicit CRecNRun(TJBox_Float64 iSampleRate);
@@ -57,13 +64,15 @@ public:
 	// Parts of the realtime strings showing a pattern, of kPartSize characters.
 	static const int kPartCount = 5;
 	static const int kPartSize = 2048;
-	static const int kControllerPartCount = 2;
+	static const int kControllerPartCount = 8;
 	// The display's realtime strings: the parts of the notes, then those of
 	// the controllers, then the pattern's length in ticks, then how long it
-	// lasts at the current tempo in microseconds, for the playhead.
+	// lasts at the current tempo in microseconds, for the playhead, then the
+	// revision of the mirror.
 	static const int kDisplayLengthString = kPartCount + kControllerPartCount;
 	static const int kDisplayDurationString = kDisplayLengthString + 1;
-	static const int kDisplayStringCount = kDisplayDurationString + 1;
+	static const int kDisplayRevisionString = kDisplayDurationString + 1;
+	static const int kDisplayStringCount = kDisplayRevisionString + 1;
 
 private:
 	void LoadEverything();
@@ -71,8 +80,16 @@ private:
 	void LoadKeptPattern(int iPattern, TJBox_Value iValue);
 	void LoadKeptControllers(int iPattern, TJBox_Value iValue);
 	void ReceiveLiveInputs();
-	void UpdateSelection(TJBox_Float64 iPlayPos);
-	void HandleRecordMessage(TJBox_Float64 iPlayPos);
+	void UpdateSelection();
+	void HandleRecordMessage();
+	// A pattern's length in bars, in its notes and its controllers alike.
+	void SetPatternBars(int iPattern, int iBars);
+	// After a kept text is loaded: the notes' length wins, or, without notes,
+	// the controllers'.
+	void ReconcileBars(int iPattern);
+	bool IsEmpty(int iPattern) const;
+	void NudgeOntoRecordStart();
+	TJBox_Int32 StartInPattern(TJBox_Float64 iOffset) const;
 	void CopyPattern(int iSource, int iDestination, int iSelected);
 	void ClearPattern(int iPattern, int iSelected);
 	void QuantisePattern(int iPattern, int iSelected);
@@ -93,6 +110,7 @@ private:
 	void StartRecording(int iNoteNumber, int iVelocity, TJBox_Int32 iStart, TJBox_Float64 iStartTime, int iPattern);
 	void AddNote(int iPattern, TJBox_Int32 iStart, TJBox_Float64 iLength, int iNoteNumber, int iVelocity);
 	void HandleEarlyNotes(TJBox_Float64 iBatchTicks, bool iCarryOn);
+	void RecordEarlyNote(const CEarlyNotes::TNote& iNote, int iPattern, TJBox_Int32 iStart, TJBox_Float64 iStartTime);
 	void FinishRecordings();
 	void DropRecordings();
 	void MarkChanged(int iPattern, int iFromCharacter);
@@ -106,7 +124,9 @@ private:
 	bool HoldsEarlyNotes() const;
 	bool IsRecording() const;
 	int SelectedPattern() const;
-	TJBox_Int32 PatternLength() const;
+	// A bar of Reason's time signature, and a pattern, in ticks.
+	TJBox_Int32 BarLength() const;
+	TJBox_Int32 PatternLength(int iPattern) const;
 	TJBox_Float64 PatternPosition(TJBox_Float64 iOffset) const;
 
 	TJBox_ObjectRef fCustomProperties;
@@ -135,6 +155,11 @@ private:
 	};
 	ELaunchnikRec fLaunchnikRec = kLaunchnikRecOff;
 	CLiveInput::ERecordMessage fRecordMessage = CLiveInput::kNoRecordMessage;
+	// The length an empty pattern takes when recording starts into it: four
+	// bars after a click on REC, Launchnik's after its record message.
+	int fRecBars = CPattern::kDefaultBars;
+	// Whether Launchnik's record message started recording in this batch.
+	bool fRecordStarting = false;
 	bool fTransportPlaying = false;
 	bool fBypassed = false;
 	// Reason's selection as the diffs bring it; which pattern is selected is
@@ -160,14 +185,13 @@ private:
 	bool fWasFollowingTransport = false;
 	TJBox_Float64 fPreviousPlayPos = 0.0;
 	TJBox_Float64 fPreviousBatchTicks = 0.0;
-	TJBox_Float64 fPreviousPatternStart = 0.0;
 	int fPreviousPattern = -1;
-	// Whether the pattern input chose a pattern in this batch.
-	bool fInputChosen = false;
-	// While running without Reason's transport: the position in the pattern
-	// at the start of this batch. Otherwise it follows the play position.
+	// While running without Reason's transport: the position at the start of
+	// this batch, counted from when it started running. Otherwise it is
+	// Reason's play position.
 	TJBox_Float64 fOwnPosition = 0.0;
 	TJBox_Float64 fPosition = 0.0;
+	// The selected pattern's length in ticks, 0 without one.
 	TJBox_Int32 fLength = 0;
 
 	// Notes sounding; the pattern's end at fElapsed.
@@ -202,7 +226,7 @@ private:
 	int fShownControllerPartLength[kPatternCount][kControllerPartCount] = {};
 	bool fControllerPartDirty[kPatternCount][kControllerPartCount] = {};
 	int fBatchesSinceControllerWrite[kPatternCount][kControllerPartCount] = {};
-	char fControllerScratch[2 * kPartSize + 1] = {};
+	char fControllerScratch[CControllers::kMaxTextLength + 1] = {};
 	double fWrittenControllerOutputs[CControllers::kControllerCount] = {};
 
 	// The display's strings as last written, and how many batches ago.
@@ -210,6 +234,10 @@ private:
 	char fShownDisplay[kDisplayStringCount][kPartSize] = {};
 	int fShownDisplayLength[kDisplayStringCount] = {};
 	int fBatchesSinceDisplayWrite[kDisplayStringCount] = {};
+	// Changed whenever any other display string is written; written once
+	// they are all as they should be.
+	long long fDisplayRevision = 0;
+	bool fDisplayRevisionDue = false;
 
 	int fDisplayPosition = -1;
 	int fPatternLightFrame = -1;
@@ -219,5 +247,5 @@ private:
 	int fUnkeptBits = -1;
 	// Frames since KEEP started flashing, less whole flashes (lit and unlit).
 	TJBox_Float64 fKeepFlashFrames = 0.0;
-	TJBox_Int32 fWrittenPatternLength = -1;
+	TJBox_Int32 fWrittenPatternLength[kPatternCount] = { -1, -1, -1, -1, -1, -1, -1, -1 };
 };
