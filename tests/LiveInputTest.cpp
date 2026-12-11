@@ -379,6 +379,38 @@ void TestQuantiseMessagesArrive() {
 	CHECK(NextQuantise(sender, input) == 7);
 }
 
+void TestQuantisationMessagesArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	CHECK(input.QuantisationValue() == 0);
+	// A quantisation stays until the next one, also off.
+	sender.Controller(CLiveInput::kQuantisationNumber, 84);
+	for (int i = 0; i < 4; ++i) {
+		sender.Send(input);
+	}
+	CHECK(input.QuantisationValue() == 84);
+	CHECK(input.PatternToQuantise() == -1);
+	CHECK(input.ControllerChangeCount() == 0);
+	sender.Controller(CLiveInput::kQuantisationNumber, 0);
+	for (int i = 0; i < 4; ++i) {
+		sender.Send(input);
+	}
+	CHECK(input.QuantisationValue() == 0);
+	// Values above 84 read as off.
+	sender.Controller(CLiveInput::kQuantisationNumber, 2);
+	for (int i = 0; i < 4; ++i) {
+		sender.Send(input);
+	}
+	CHECK(input.QuantisationValue() == 2);
+	sender.Controller(CLiveInput::kQuantisationNumber, 85);
+	for (int i = 0; i < 4; ++i) {
+		sender.Send(input);
+	}
+	CHECK(input.QuantisationValue() == 0);
+}
+
 void TestLengthMessagesArrive() {
 	CSender sender;
 	CLiveInput input;
@@ -428,6 +460,7 @@ int main() {
 	TestDuplicateMessagesArrive();
 	TestClearMessagesArrive();
 	TestQuantiseMessagesArrive();
+	TestQuantisationMessagesArrive();
 	TestLengthMessagesArrive();
 	TestRecordMessagesArrive();
 	TestOrdinaryCVOnTheControlInputIsIgnored();

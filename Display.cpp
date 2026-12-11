@@ -41,25 +41,34 @@ int LaneOf(int iController) {
 	return CDisplay::kFirstControlLane + iController - CControllers::kFirstControl;
 }
 
-// Calls iVisit for each note of a text that can be read.
+// The quantisation a notes' text gives its pattern; off if it cannot be read.
+TQuantisation ReadQuantisation(const char iNotes[], int iLength) {
+	CPattern::TTextInfo info;
+	return CPattern::ReadInfo(iNotes, iLength, info) ? info.fQuantisation : TQuantisation();
+}
+
+// Calls iVisit for each note of a text that can be read, where it is played
+// in a pattern iPatternLength ticks long, as its quantisation puts it.
 template <typename TVisit>
-void ForEachNote(const char iNotes[], int iLength, TVisit iVisit) {
+void ForEachNote(const char iNotes[], int iLength, int iPatternLength, TVisit iVisit) {
 	CPattern::TTextInfo info;
 	if (!CPattern::ReadInfo(iNotes, iLength, info)) {
 		return;
 	}
+	const TJBox_Int32 barLength = iPatternLength / info.fBars;
 	for (int at = info.fFirstNoteAt; at + CPattern::kNoteTextLength <= iLength; at += CPattern::kNoteTextLength) {
 		TRecordedNote note;
 		if (CPattern::ReadNote(iNotes + at, info, note)) {
-			iVisit(note);
+			iVisit(CPattern::PlayedNote(note, info.fQuantisation, iPatternLength, barLength));
 		}
 	}
 }
 
 // Calls iVisit with each controller of a text, its steps and the length of
-// the text in bars, until the text cannot be read.
+// the text in bars, until the text cannot be read. Sustain's steps are those
+// played back in a pattern iPatternLength ticks long with iQuantisation.
 template <typename TVisit>
-void ForEachController(const char iControllers[], int iLength, TVisit iVisit) {
+void ForEachController(const char iControllers[], int iLength, const TQuantisation& iQuantisation, int iPatternLength, TVisit iVisit) {
 	// iVisit may change the steps it gets.
 	int bars = 0;
 	int at = 0;
@@ -69,6 +78,14 @@ void ForEachController(const char iControllers[], int iLength, TVisit iVisit) {
 	short steps[CControllers::kMaxSustainStepCount];
 	int controller = 0;
 	while (CControllers::ReadController(iControllers, iLength, bars, at, controller, steps)) {
+		if (controller == CControllers::kSustain && iQuantisation.IsOn()) {
+			short played[CControllers::kMaxSustainStepCount];
+			const int stepCount = CControllers::StepCount(controller, bars);
+			CControllers::QuantiseSustainSteps(steps, stepCount, iPatternLength, static_cast<double>(iPatternLength) / bars, iQuantisation, played);
+			for (int step = 0; step < stepCount; ++step) {
+				steps[step] = played[step];
+			}
+		}
 		iVisit(controller, steps, bars);
 	}
 }
@@ -212,10 +229,11 @@ void CDisplay::Paint(const char iNotes[], int iNotesLength, const char iControll
 	if (iLength <= 0) {
 		return;
 	}
+	const TQuantisation quantisation = ReadQuantisation(iNotes, iNotesLength);
 	bool shown[kLaneCount] = {};
 	int lowest = 128;
 	int highest = -1;
-	ForEachNote(iNotes, iNotesLength, [&](const TRecordedNote& iNote) {
+	ForEachNote(iNotes, iNotesLength, iLength, [&](const TRecordedNote& iNote) {
 		if (iNote.fStart >= iLength) {
 			return;
 		}
@@ -224,7 +242,7 @@ void CDisplay::Paint(const char iNotes[], int iNotesLength, const char iControll
 	});
 	shown[kNotesLane] = highest >= 0;
 	shown[kVelocityLane] = highest >= 0;
-	ForEachController(iControllers, iControllersLength, [&](int iController, const short iSteps[], int iBars) {
+	ForEachController(iControllers, iControllersLength, quantisation, iLength, [&](int iController, const short iSteps[], int iBars) {
 		for (int step = 0; step < CControllers::StepCount(iController, iBars); ++step) {
 			if (iSteps[step] >= 0) {
 				shown[LaneOf(iController)] = true;
@@ -255,7 +273,7 @@ void CDisplay::Paint(const char iNotes[], int iNotesLength, const char iControll
 		const TLane& velocityLane = lanes[kVelocityLane];
 		const TRows rows = NoteRows(lowest, highest, notesLane.fTop, notesLane.fBottom);
 		const float velocityHeight = velocityLane.fBottom - velocityLane.fTop;
-		ForEachNote(iNotes, iNotesLength, [&](const TRecordedNote& iNote) {
+		ForEachNote(iNotes, iNotesLength, iLength, [&](const TRecordedNote& iNote) {
 			if (iNote.fStart >= iLength) {
 				return;
 			}
@@ -271,7 +289,7 @@ void CDisplay::Paint(const char iNotes[], int iNotesLength, const char iControll
 			ioPainter.FillRect(left, velocityLane.fBottom - velocityHeight * static_cast<float>(iNote.fVelocity) / 127.0f, barRight, velocityLane.fBottom);
 		});
 	}
-	ForEachController(iControllers, iControllersLength, [&](int iController, short iSteps[], int iBars) {
+	ForEachController(iControllers, iControllersLength, quantisation, iLength, [&](int iController, short iSteps[], int iBars) {
 		PaintSteps(iController, iBars, iSteps, iArea, lanes[LaneOf(iController)], ioPainter);
 	});
 }

@@ -568,11 +568,27 @@ int SustainStepsHolding(const CControllers& iControllers, int iPattern) {
 	return count;
 }
 
+// Quantises a pattern's sustain to semiquavers, steps and all, as the
+// controllers play it back (CControllers::QuantiseSustainSteps()).
+void QuantiseSustain(CControllers& ioControllers, int iPattern, double iLength) {
+	TQuantisation sixteenths;
+	sixteenths.fGrid = TQuantisation::kGrid16th;
+	const int stepCount = CControllers::StepCount(CControllers::kSustain, ioControllers.Bars(iPattern));
+	short steps[CControllers::kMaxSustainStepCount];
+	short played[CControllers::kMaxSustainStepCount];
+	for (int step = 0; step < stepCount; ++step) {
+		steps[step] = static_cast<short>(ioControllers.GetStep(iPattern, CControllers::kSustain, step));
+	}
+	CControllers::QuantiseSustainSteps(steps, stepCount, iLength, iLength / ioControllers.Bars(iPattern), sixteenths, played);
+	for (int step = 0; step < stepCount; ++step) {
+		ioControllers.SetStep(iPattern, CControllers::kSustain, step, played[step]);
+	}
+}
+
 void TestQuantisingMovesThePressesOfTheSustainPedal() {
 	// Four bars of 4/4: a sustain step is a 128th note, so a semiquaver is
 	// eight steps.
 	const double length = kLength;
-	const double semiquaver = 3840.0;
 	CControllers controllers;
 	// A press that went down in step 18 and was let go in step 30, one that
 	// went down in step 37 and was let go in step 41, and a tap in step 61.
@@ -583,7 +599,7 @@ void TestQuantisingMovesThePressesOfTheSustainPedal() {
 	controllers.SetStep(2, CControllers::kModWheel, 5, 64);
 	SetSustain(controllers, 3, 18, ".###.");
 	controllers.TakeChanged(2);
-	controllers.QuantiseSustain(2, length, semiquaver);
+	QuantiseSustain(controllers, 2, length);
 	CHECK(controllers.TakeChanged(2));
 	// The pedal goes down where the steps that are on begin, 19, 38 and the
 	// tap's 61, and moves to 16, 40 and 64; each press keeps its length.
@@ -594,8 +610,26 @@ void TestQuantisingMovesThePressesOfTheSustainPedal() {
 	CHECK(controllers.GetStep(2, CControllers::kModWheel, 5) == 64);
 	CHECK(HasSustain(controllers, 3, 18, ".###."));
 	// Quantising again changes nothing.
-	controllers.QuantiseSustain(2, length, semiquaver);
+	QuantiseSustain(controllers, 2, length);
 	CHECK(!controllers.TakeChanged(2));
+}
+
+void TestAQuantisedPatternPlaysItsSustainMovedAndKeepsItsSteps() {
+	CControllers controllers;
+	// Goes down in step 38, which semiquavers play in step 40.
+	SetSustain(controllers, 0, 37, ".###.");
+	TQuantisation sixteenths;
+	sixteenths.fGrid = TQuantisation::kGrid16th;
+	controllers.SetQuantisation(0, sixteenths);
+	controllers.Advance(true, false, 0, 38.5 * kSustainStep, kLength, true);
+	CHECK(controllers.GetOutputValue(kSustain) == 0);
+	controllers.Advance(true, false, 0, 40.5 * kSustainStep, kLength, false);
+	CHECK(controllers.GetOutputValue(kSustain) == 127);
+	CHECK(HasSustain(controllers, 0, 37, ".###."));
+	// Off again, it plays as recorded.
+	controllers.SetQuantisation(0, TQuantisation());
+	controllers.Advance(true, false, 0, 38.5 * kSustainStep, kLength, true);
+	CHECK(controllers.GetOutputValue(kSustain) == 127);
 }
 
 void TestQuantisedPressesThatOverlapBecomeOne() {
@@ -604,7 +638,7 @@ void TestQuantisedPressesThatOverlapBecomeOne() {
 	// moves from 20 to 24, exactly halfway, the second from 29 to 32, where
 	// the first is still down, so they become one.
 	SetSustain(controllers, 0, 19, ".########.##.");
-	controllers.QuantiseSustain(0, kLength, 3840.0);
+	QuantiseSustain(controllers, 0, kLength);
 	CHECK(HasSustain(controllers, 0, 22, " .##########. "));
 	CHECK(SustainStepsHolding(controllers, 0) == 12);
 	// Presses that do not overlap once moved stay apart: from 15 to 16, and
@@ -612,7 +646,7 @@ void TestQuantisedPressesThatOverlapBecomeOne() {
 	CControllers apart;
 	SetSustain(apart, 0, 14, ".#####.");
 	SetSustain(apart, 0, 21, ".##.");
-	apart.QuantiseSustain(0, kLength, 3840.0);
+	QuantiseSustain(apart, 0, kLength);
 	CHECK(HasSustain(apart, 0, 14, " .#####. .##. "));
 	CHECK(SustainStepsHolding(apart, 0) == 11);
 }
@@ -622,14 +656,14 @@ void TestAPressAtTheEndMovesToTheStartOrIsCutOff() {
 	// Goes down in step 509, three steps before the end: it moves to the
 	// start, where its last step lies beyond the steps that hold something.
 	SetSustain(controllers, 0, 508, ".##.");
-	controllers.QuantiseSustain(0, kLength, 3840.0);
+	QuantiseSustain(controllers, 0, kLength);
 	CHECK(HasSustain(controllers, 0, 0, "##."));
 	CHECK(SustainStepsHolding(controllers, 0) == 3);
 	// Goes down in step 501 and is held to the end: it moves to 504 and is
 	// cut off there.
 	CControllers held;
 	SetSustain(held, 0, 500, ".###########");
-	held.QuantiseSustain(0, kLength, 3840.0);
+	QuantiseSustain(held, 0, kLength);
 	CHECK(HasSustain(held, 0, 503, ".########"));
 	CHECK(SustainStepsHolding(held, 0) == 9);
 }
@@ -659,6 +693,7 @@ int main() {
 	TestAPedalSentAsItIsWasNotMoved();
 	TestControllersKeepTheirLetters();
 	TestQuantisingMovesThePressesOfTheSustainPedal();
+	TestAQuantisedPatternPlaysItsSustainMovedAndKeepsItsSteps();
 	TestQuantisedPressesThatOverlapBecomeOne();
 	TestAPressAtTheEndMovesToTheStartOrIsCutOff();
 	TestANewPatternIsFourBarsLong();

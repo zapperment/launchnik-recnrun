@@ -1,4 +1,5 @@
-// Tests of quantising a pattern's notes (see CPattern::Quantise()).
+// Tests of a pattern's notes, its text and its quantisation (CPattern,
+// TQuantisation).
 
 #include "../Pattern.h"
 #include "Check.h"
@@ -26,92 +27,195 @@ bool SameText(const CPattern& iA, const CPattern& iB) {
 	return iA.TextLength() == iB.TextLength() && iA.StartsWith(iB.Text(), iB.TextLength());
 }
 
-void TestNotesMoveToTheNearestSemiquaver() {
+const char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+TQuantisation Grid(int iGrid, bool iTriplets = false, int iShuffle = 0) {
+	TQuantisation quantisation;
+	quantisation.fGrid = iGrid;
+	quantisation.fTriplets = iTriplets;
+	quantisation.fShuffle = iShuffle;
+	return quantisation;
+}
+
+const TQuantisation kSixteenths = Grid(TQuantisation::kGrid16th);
+
+void TestNotesArePlayedOnTheNearestSemiquaver() {
 	CPattern pattern;
 	pattern.Add(Note(100, 1000, 60, 90));
 	pattern.Add(Note(kSemiquaver * 5 - 1000, 2000, 62, 80));
 	pattern.Add(Note(kSemiquaver * 7 + 1919, 500, 64, 70));
-	pattern.Quantise(kSemiquaver, kLength);
-	CHECK(pattern.NoteCount() == 3);
+	pattern.SetQuantisation(kSixteenths);
+	CHECK(pattern.PlayedCount() == 3);
 	// Their lengths stay as they were.
-	CHECK(IsNote(pattern.Note(0), 0, 1000, 60, 90));
-	CHECK(IsNote(pattern.Note(1), kSemiquaver * 5, 2000, 62, 80));
-	CHECK(IsNote(pattern.Note(2), kSemiquaver * 7, 500, 64, 70));
+	CHECK(IsNote(pattern.Played(0), 0, 1000, 60, 90));
+	CHECK(IsNote(pattern.Played(1), kSemiquaver * 5, 2000, 62, 80));
+	CHECK(IsNote(pattern.Played(2), kSemiquaver * 7, 500, 64, 70));
+	// The notes as recorded stay as they are.
+	CHECK(IsNote(pattern.Note(0), 100, 1000, 60, 90));
+	CHECK(IsNote(pattern.Note(2), kSemiquaver * 7 + 1919, 500, 64, 70));
 }
 
-void TestANoteExactlyHalfwayMovesLater() {
+void TestTurningQuantisationOffPlaysTheNotesAsRecorded() {
+	CPattern pattern;
+	pattern.Add(Note(100, 1000, 60, 90));
+	pattern.Add(Note(150, 1000, 60, 80));
+	pattern.SetQuantisation(kSixteenths);
+	CHECK(pattern.PlayedCount() == 1);
+	pattern.SetQuantisation(TQuantisation());
+	CHECK(pattern.PlayedCount() == 2);
+	CHECK(IsNote(pattern.Played(0), 100, 1000, 60, 90));
+	CHECK(IsNote(pattern.Played(1), 150, 1000, 60, 80));
+}
+
+void TestANoteExactlyHalfwayIsPlayedLater() {
 	CPattern pattern;
 	pattern.Add(Note(kSemiquaver * 3 + kSemiquaver / 2, 1000, 60, 90));
-	pattern.Quantise(kSemiquaver, kLength);
-	CHECK(IsNote(pattern.Note(0), kSemiquaver * 4, 1000, 60, 90));
+	pattern.SetQuantisation(kSixteenths);
+	CHECK(IsNote(pattern.Played(0), kSemiquaver * 4, 1000, 60, 90));
 }
 
-void TestANoteJustBeforeTheEndMovesToTheStart() {
+void TestANoteJustBeforeTheEndIsPlayedAtTheStart() {
 	CPattern pattern;
 	pattern.Add(Note(kLength - 100, 3000, 60, 90));
 	pattern.Add(Note(kLength - kSemiquaver / 2, 3000, 62, 90));
-	pattern.Quantise(kSemiquaver, kLength);
-	CHECK(IsNote(pattern.Note(0), 0, 3000, 60, 90));
-	CHECK(IsNote(pattern.Note(1), 0, 3000, 62, 90));
+	pattern.SetQuantisation(kSixteenths);
+	CHECK(IsNote(pattern.Played(0), 0, 3000, 60, 90));
+	CHECK(IsNote(pattern.Played(1), 0, 3000, 62, 90));
 }
 
 void TestANoteThatNowRunsPastTheEndIsCutOff() {
 	CPattern pattern;
 	pattern.Add(Note(kLength - kSemiquaver - 1000, kSemiquaver + 900, 60, 90));
-	pattern.Quantise(kSemiquaver, kLength);
-	CHECK(IsNote(pattern.Note(0), kLength - kSemiquaver, kSemiquaver, 60, 90));
+	pattern.SetQuantisation(kSixteenths);
+	CHECK(IsNote(pattern.Played(0), kLength - kSemiquaver, kSemiquaver, 60, 90));
 }
 
-void TestNotesOfTheSamePitchOnTheSameSemiquaverBecomeOne() {
+void TestNotesOfTheSamePitchOnTheSameSemiquaverAreOne() {
 	CPattern pattern;
 	pattern.Add(Note(kSemiquaver * 2 - 300, 1000, 60, 50));
 	pattern.Add(Note(kSemiquaver * 2 - 50, 400, 64, 70));
 	pattern.Add(Note(kSemiquaver * 2 + 200, 3000, 60, 40));
+	pattern.SetQuantisation(kSixteenths);
+	// Added while quantised, too.
 	pattern.Add(Note(kSemiquaver * 2 + 300, 500, 60, 100));
-	pattern.Quantise(kSemiquaver, kLength);
 	// The higher velocity and the longer length; another pitch stays apart.
-	CHECK(pattern.NoteCount() == 2);
-	CHECK(IsNote(pattern.Note(0), kSemiquaver * 2, 3000, 60, 100));
-	CHECK(IsNote(pattern.Note(1), kSemiquaver * 2, 400, 64, 70));
+	CHECK(pattern.NoteCount() == 4);
+	CHECK(pattern.PlayedCount() == 2);
+	CHECK(IsNote(pattern.Played(0), kSemiquaver * 2, 3000, 60, 100));
+	CHECK(IsNote(pattern.Played(1), kSemiquaver * 2, 400, 64, 70));
 }
 
-void TestTheTextFollowsTheNotes() {
+void TestNotesAddedAfterwardsArePlayedQuantised() {
 	CPattern pattern;
 	pattern.Add(Note(100, 1000, 60, 90));
-	pattern.Add(Note(kSemiquaver * 2 + 100, 1000, 60, 90));
-	pattern.Quantise(kSemiquaver, kLength);
-	CPattern loaded;
-	loaded.Load(pattern.Text(), pattern.TextLength());
-	CHECK(loaded.NoteCount() == 2);
-	CHECK(IsNote(loaded.Note(1), kSemiquaver * 2, 1000, 60, 90));
-	CHECK(SameText(loaded, pattern));
-	// Quantising again changes nothing, not even the text.
-	CPattern again;
-	again.Load(pattern.Text(), pattern.TextLength());
-	again.Quantise(kSemiquaver, kLength);
-	CHECK(SameText(again, pattern));
-	// Notes added afterwards go at the end, unquantised.
+	pattern.SetQuantisation(kSixteenths);
+	const int keptLength = pattern.TextLength();
 	pattern.Add(Note(kSemiquaver * 4 + 7, 100, 61, 90));
-	CHECK(pattern.StartsWith(loaded.Text(), loaded.TextLength()));
-	CHECK(IsNote(pattern.Note(2), kSemiquaver * 4 + 7, 100, 61, 90));
+	CHECK(IsNote(pattern.Played(1), kSemiquaver * 4, 100, 61, 90));
+	CHECK(IsNote(pattern.Note(1), kSemiquaver * 4 + 7, 100, 61, 90));
+	// A note goes at the end of the text, so what was kept is its start.
+	CPattern kept;
+	kept.Load(pattern.Text(), keptLength);
+	CHECK(pattern.StartsWith(kept.Text(), kept.TextLength()));
 }
 
-void TestAnEmptyPatternStaysEmpty() {
+void TestTheTextCarriesTheQuantisation() {
 	CPattern pattern;
-	pattern.Quantise(kSemiquaver, kLength);
-	CHECK(pattern.NoteCount() == 0);
+	pattern.Add(Note(100, 1000, 60, 90));
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid8th, true, 0));
+	CHECK(pattern.Text()[0] == '3');
+	CHECK(pattern.Text()[2] == kDigits[TQuantisation::kGrid8th + 6]);
+	CHECK(pattern.Text()[3] == kDigits[0]);
+	CPattern loaded;
+	loaded.Load(pattern.Text(), pattern.TextLength());
+	CHECK(loaded.Quantisation() == Grid(TQuantisation::kGrid8th, true, 0));
+	CHECK(SameText(loaded, pattern));
+	pattern.SetQuantisation(Grid(TQuantisation::kGridBar, false, 6));
+	loaded.Load(pattern.Text(), pattern.TextLength());
+	CHECK(loaded.Quantisation() == Grid(TQuantisation::kGridBar, false, 6));
+	CHECK(loaded.Quantisation().fShuffle == 6);
+	// Setting the same quantisation again changes nothing.
+	CPattern again;
+	again.Load(pattern.Text(), pattern.TextLength());
+	again.SetQuantisation(Grid(TQuantisation::kGridBar, false, 6));
+	CHECK(SameText(again, pattern));
+}
+
+void TestAnEmptyPatternKeepsItsQuantisationUntilCleared() {
+	CPattern pattern;
+	pattern.SetQuantisation(kSixteenths);
 	CHECK(pattern.TextLength() == 0);
+	pattern.Add(Note(100, 1000, 60, 90));
+	CHECK(IsNote(pattern.Played(0), 0, 1000, 60, 90));
+	pattern.Clear();
+	CHECK(!pattern.Quantisation().IsOn());
 }
 
 void TestNotesBeyondThePatternStayWhereTheyAre() {
 	// Recorded in a longer time signature.
 	CPattern pattern;
 	pattern.Add(Note(kLength + 100, 1000, 60, 90));
-	pattern.Quantise(kSemiquaver, kLength);
-	CHECK(IsNote(pattern.Note(0), kLength + 100, 1000, 60, 90));
+	pattern.SetQuantisation(kSixteenths);
+	CHECK(IsNote(pattern.Played(0), kLength + 100, 1000, 60, 90));
 }
 
-const char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+void TestShuffleDelaysEverySecondStep() {
+	CPattern pattern;
+	pattern.Add(Note(100, 100, 60, 90));
+	pattern.Add(Note(kSemiquaver + 100, 100, 61, 90));
+	pattern.Add(Note(kSemiquaver * 2 - 100, 100, 62, 90));
+	// 75%: the second semiquaver of each pair half a semiquaver later.
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid16th, false, 6));
+	CHECK(pattern.Played(0).fStart == 0);
+	CHECK(pattern.Played(1).fStart == kSemiquaver + kSemiquaver / 2);
+	CHECK(pattern.Played(2).fStart == kSemiquaver * 2);
+	// 56%: 12% of a semiquaver.
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid16th, false, 2));
+	CHECK(pattern.Played(1).fStart == kSemiquaver + 461);
+	// Triplets play without shuffle: the second triplet semiquaver, 2560.
+	pattern.Add(Note(2600, 100, 63, 90));
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid16th, true, 6));
+	CHECK(pattern.Played(3).fStart == 2560);
+}
+
+void TestTripletsAndBarsFollowTheTimeSignature() {
+	CPattern pattern;
+	pattern.SetBars(1);
+	pattern.Add(Note(1000, 100, 60, 90));
+	pattern.Add(Note(30000, 100, 61, 90));
+	pattern.SetQuantisation(Grid(TQuantisation::kGridQuarter, true));
+	// A quarter-note triplet is 10240 ticks.
+	CHECK(pattern.Played(0).fStart == 0);
+	CHECK(pattern.Played(1).fStart == 30720);
+	// A bar of 3/4 is 46080 ticks: 30000 is nearer to the next bar, which
+	// is the end of the pattern, so it plays at its start.
+	pattern.SetBarLength(46080);
+	pattern.SetQuantisation(Grid(TQuantisation::kGridBar));
+	CHECK(pattern.Length() == 46080);
+	CHECK(pattern.Played(1).fStart == 0);
+	pattern.SetQuantisation(Grid(TQuantisation::kGridHalf));
+	CHECK(pattern.Played(1).fStart == 30720);
+}
+
+void TestTheMessageValueRoundTrips() {
+	CHECK(TQuantisation().MessageValue() == 0);
+	CHECK(!TQuantisation::FromMessageValue(0).IsOn());
+	CHECK(!TQuantisation::FromMessageValue(85).IsOn());
+	int count = 0;
+	for (int grid = 1; grid < TQuantisation::kGridCount; ++grid) {
+		for (int triplets = 0; triplets < 2; ++triplets) {
+			for (int shuffle = 0; shuffle < TQuantisation::kShuffleCount; ++shuffle) {
+				const TQuantisation quantisation = Grid(grid, triplets == 1, shuffle);
+				const int value = quantisation.MessageValue();
+				CHECK(value >= 1 && value <= TQuantisation::kMaxMessageValue);
+				const TQuantisation back = TQuantisation::FromMessageValue(value);
+				CHECK(back == quantisation && back.fShuffle == shuffle && back.fTriplets == (triplets == 1));
+				++count;
+			}
+		}
+	}
+	CHECK(count == TQuantisation::kMaxMessageValue);
+}
 
 // A note as version "1" kept it: 22 bits each for start and length.
 void AppendOldNote(char* ioText, int& ioLength, TJBox_Int32 iStart, TJBox_Int32 iLength, int iNoteNumber, int iVelocity) {
@@ -132,9 +236,9 @@ void TestTheTextCarriesTheLength() {
 	CPattern pattern;
 	pattern.SetBars(2);
 	pattern.Add(Note(100, 1000, 60, 90));
-	CHECK(pattern.Text()[0] == '2');
+	CHECK(pattern.Text()[0] == '3');
 	CHECK(pattern.Text()[1] == kDigits[2]);
-	CHECK(pattern.TextLength() == 2 + CPattern::kNoteTextLength);
+	CHECK(pattern.TextLength() == CPattern::kHeaderLength + CPattern::kNoteTextLength);
 	CPattern loaded;
 	loaded.Load(pattern.Text(), pattern.TextLength());
 	CHECK(loaded.Bars() == 2);
@@ -175,7 +279,7 @@ void TestAnOldTextIsFourBarsLong() {
 	CHECK(IsNote(pattern.Note(0), 100, 1000, 60, 90));
 	CHECK(IsNote(pattern.Note(1), (1 << 22) - 1, 2000, 61, 127));
 	// Kept again, it is of the new version.
-	CHECK(pattern.Text()[0] == '2');
+	CHECK(pattern.Text()[0] == '3');
 
 	CPattern::TTextInfo info;
 	CHECK(CPattern::ReadInfo(text, length, info));
@@ -203,12 +307,19 @@ void TestATextIsReadWithoutAPattern() {
 	CPattern::TTextInfo info;
 	CHECK(CPattern::ReadInfo(pattern.Text(), pattern.TextLength(), info));
 	CHECK(info.fBars == 1);
-	CHECK(info.fFirstNoteAt == 2);
+	CHECK(info.fFirstNoteAt == CPattern::kHeaderLength);
 	TRecordedNote note;
 	CHECK(CPattern::ReadNote(pattern.Text() + info.fFirstNoteAt, info, note));
 	CHECK(IsNote(note, 7, 8, 9, 10));
 	CHECK(!CPattern::ReadInfo("", 0, info));
-	CHECK(!CPattern::ReadInfo("3A", 2, info));
+	CHECK(!CPattern::ReadInfo("4A", 2, info));
+	// A version "2" text has no quantisation.
+	CHECK(CPattern::ReadInfo("2E", 2, info));
+	CHECK(info.fFirstNoteAt == 2 && !info.fQuantisation.IsOn());
+	// A quantisation that is not one is not read.
+	CHECK(!CPattern::ReadInfo("3EAH", 4, info));
+	CHECK(!CPattern::ReadInfo("3ENA", 4, info));
+	CHECK(!CPattern::ReadInfo("3EA", 3, info));
 	// A length that is not one of the five is not read.
 	CHECK(!CPattern::ReadInfo("2D", 2, info));
 	CHECK(!CPattern::ReadInfo("2", 1, info));
@@ -229,14 +340,19 @@ void TestATextOfAnUnknownLengthGivesAnEmptyPattern() {
 } // namespace
 
 int main() {
-	TestNotesMoveToTheNearestSemiquaver();
-	TestANoteExactlyHalfwayMovesLater();
-	TestANoteJustBeforeTheEndMovesToTheStart();
+	TestNotesArePlayedOnTheNearestSemiquaver();
+	TestTurningQuantisationOffPlaysTheNotesAsRecorded();
+	TestANoteExactlyHalfwayIsPlayedLater();
+	TestANoteJustBeforeTheEndIsPlayedAtTheStart();
 	TestANoteThatNowRunsPastTheEndIsCutOff();
-	TestNotesOfTheSamePitchOnTheSameSemiquaverBecomeOne();
-	TestTheTextFollowsTheNotes();
-	TestAnEmptyPatternStaysEmpty();
+	TestNotesOfTheSamePitchOnTheSameSemiquaverAreOne();
+	TestNotesAddedAfterwardsArePlayedQuantised();
+	TestTheTextCarriesTheQuantisation();
+	TestAnEmptyPatternKeepsItsQuantisationUntilCleared();
 	TestNotesBeyondThePatternStayWhereTheyAre();
+	TestShuffleDelaysEverySecondStep();
+	TestTripletsAndBarsFollowTheTimeSignature();
+	TestTheMessageValueRoundTrips();
 	TestANewPatternIsFourBarsLong();
 	TestTheTextCarriesTheLength();
 	TestAPatternWithoutNotesHasNoText();

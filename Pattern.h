@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Jukebox.h"
+#include "Quantisation.h"
 
 // One recorded note. Positions and lengths are in 15360 PPQ, counted from the
 // first beat of the pattern.
@@ -12,22 +13,26 @@ struct TRecordedNote {
 };
 
 // A pattern as the realtime code holds it: its notes in the order they were
-// recorded, and the same notes as text, which is how the pattern is kept.
+// recorded, as they were played, its quantisation, and the same as text,
+// which is how the pattern is kept. It also holds its notes as they are
+// played back, quantised (see docs/adr/0005).
 //
 // The text is empty for a pattern without notes. Otherwise it is the format
-// version "2", the pattern's length in bars as one character, and ten
+// version "3", the pattern's length in bars as one character, its
+// quantisation in two (the grid, plus 6 for triplets; the shuffle), and ten
 // characters per note, each carrying six bits (A-Z, a-z, 0-9, "-", "_"), most
 // significant first, of
 //   start (23 bits) | length (23 bits) | note number (7 bits) | velocity (7 bits)
 // A note is only ever added at the end, so an earlier text of the same pattern
-// is always the start of a later one (docs/adr/0004). Version "1" had no
-// length, so its patterns are four bars long, and 22 bits for start and
-// length, with two unused bits on top.
+// is always the start of a later one (docs/adr/0004). Version "2" had no
+// quantisation, and version "1" no length either, so its patterns are four
+// bars long, and 22 bits for start and length, with two unused bits on top.
 class CPattern {
 public:
 	static const int kMaxNotes = 1000;
 	static const int kNoteTextLength = 10;
-	static const int kMaxTextLength = 2 + kMaxNotes * kNoteTextLength;
+	static const int kHeaderLength = 4;
+	static const int kMaxTextLength = kHeaderLength + kMaxNotes * kNoteTextLength;
 	// The largest start or length the text can carry, a little more than 16
 	// bars of 16/2.
 	static const TJBox_Int32 kMaxPosition = (1 << 23) - 1;
@@ -39,9 +44,10 @@ public:
 
 	void Clear();
 
-	// Replaces the notes, and the length, with those of a kept text. Notes
-	// that cannot be read are left out; a text of an unknown version or
-	// length gives an empty pattern. An empty text leaves the length as it is.
+	// Replaces the notes, the length and the quantisation with those of a kept
+	// text. Notes that cannot be read are left out; a text of an unknown
+	// version or length gives an empty pattern. An empty text leaves the
+	// length as it is, and the quantisation off.
 	void Load(const char iText[], int iLength);
 
 	// The pattern's length in bars; setting it rewrites the text.
@@ -51,14 +57,25 @@ public:
 	// Adds a note at the end, unless the pattern is full.
 	bool Add(const TRecordedNote& iNote);
 
-	// Moves the start of every note that starts within the first iLength
-	// ticks to the nearest multiple of iGrid, a note exactly halfway to the
-	// later one; one that would move onto iLength moves onto 0 instead. A
-	// note keeps its length, but is cut off at iLength. Notes of the same
-	// pitch that end up starting together become one, with the higher
-	// velocity and the longer length. The notes keep their order, so a
-	// pattern that was quantised already keeps its text.
-	void Quantise(TJBox_Int32 iGrid, TJBox_Int32 iLength);
+	// The quantisation; setting another one rewrites the text.
+	const TQuantisation& Quantisation() const { return fQuantisation; }
+	void SetQuantisation(const TQuantisation& iQuantisation);
+
+	// A bar of Reason's time signature in ticks, which the played notes
+	// depend on; 4/4 until set.
+	void SetBarLength(TJBox_Int32 iBarLength);
+	TJBox_Int32 Length() const { return fBars * fBarLength; }
+
+	// The notes as they are played: each where its quantisation puts it (see
+	// PlayedNote()), and, while it is on, two of the same pitch that start
+	// together as one, with the higher velocity and the longer length.
+	int PlayedCount() const { return fPlayedCount; }
+	const TRecordedNote& Played(int iIndex) const { return fPlayed[iIndex]; }
+
+	// Where a note of a pattern iLength ticks long is played: its start as
+	// iQuantisation puts it (TQuantisation::Start()), its length cut off at
+	// iLength. A note that starts at or after iLength stays as it is.
+	static TRecordedNote PlayedNote(const TRecordedNote& iNote, const TQuantisation& iQuantisation, TJBox_Int32 iLength, TJBox_Int32 iBarLength);
 
 	bool IsFull() const { return fNoteCount >= kMaxNotes; }
 	int NoteCount() const { return fNoteCount; }
@@ -76,6 +93,7 @@ public:
 	struct TTextInfo {
 		char fVersion;
 		int fBars;
+		TQuantisation fQuantisation;
 		int fFirstNoteAt;
 	};
 	static bool ReadInfo(const char iText[], int iLength, TTextInfo& oInfo);
@@ -83,10 +101,17 @@ public:
 
 private:
 	void Encode();
+	void EncodeHeader();
+	void UpdatePlayed();
+	void AddPlayed(const TRecordedNote& iNote);
 
 	TRecordedNote fNotes[kMaxNotes];
 	int fNoteCount = 0;
 	char fText[kMaxTextLength + 1] = {};
 	int fTextLength = 0;
 	int fBars = kDefaultBars;
+	TQuantisation fQuantisation;
+	TJBox_Int32 fBarLength = 4 * 15360;
+	TRecordedNote fPlayed[kMaxNotes];
+	int fPlayedCount = 0;
 };

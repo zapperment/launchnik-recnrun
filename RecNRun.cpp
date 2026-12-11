@@ -335,6 +335,7 @@ void CRecNRun::HandleDiff(const TJBox_PropertyDiff& iDiff) {
 				else {
 					fRec = true;
 					fRecBars = CPattern::kDefaultBars;
+					fRecQuantisation = TQuantisation();
 				}
 			}
 		}
@@ -420,6 +421,7 @@ void CRecNRun::LoadKeptPattern(int iPattern, TJBox_Value iValue) {
 		fSounding.EndPatternNotes();
 	}
 	pattern.Load(fScratch, length);
+	fControllers.SetQuantisation(iPattern, pattern.Quantisation());
 	ReconcileBars(iPattern);
 	fKeptLength[iPattern] = pattern.TextLength();
 	for (int part = 0; part < kPartCount; ++part) {
@@ -433,12 +435,18 @@ void CRecNRun::Render() {
 	const TJBox_Float64 batchTicks = kBatchFrames * ticksPerFrame;
 	const TJBox_Float64 playPos = JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPlayPos);
 	const bool followingTransport = fTransportPlaying;
+	const TJBox_Int32 barLength = BarLength();
+	for (CPattern& each : fPatterns) {
+		each.SetBarLength(barLength);
+	}
 	UpdateSelection();
 	HandleRecordMessage();
 	const int pattern = SelectedPattern();
-	// Recording into an empty pattern gives it its length.
+	// Recording into an empty pattern gives it its length and quantisation.
 	if (fRunning && IsRecOn() && pattern >= 0 && IsEmpty(pattern)) {
 		SetPatternBars(pattern, fRecBars);
+		fPatterns[pattern].SetQuantisation(fRecQuantisation);
+		fControllers.SetQuantisation(pattern, fRecQuantisation);
 	}
 	fLength = pattern >= 0 ? PatternLength(pattern) : 0;
 
@@ -544,24 +552,24 @@ void CRecNRun::ClearPattern(int iPattern, int iSelected) {
 	AfterReplacing(iPattern);
 }
 
-// Moves the notes of iPattern, and its presses of the sustain pedal, onto the
-// nearest semiquaver, what is not yet kept included (see CPattern::Quantise()
-// and CControllers::QuantiseSustain()). If it is the selected pattern,
-// iSelected, the notes it sounds end and the quantised pattern plays on from
-// the same place. Unlike a copy or a clear, notes being recorded into it go
-// on as they are: they are recorded where they were played, once they end.
-// KEEP flashes unless nothing moved.
+// Gives iPattern the quantisation of the last quantisation message, what is
+// not yet kept included: its notes and its presses of the sustain pedal are
+// played where that puts them, and stay as recorded (docs/adr/0005). If it is
+// the selected pattern, iSelected, the notes it sounds end and the pattern
+// plays on from the same place. Notes being recorded into it go on as they
+// are. KEEP flashes unless the pattern had that quantisation already.
 void CRecNRun::QuantisePattern(int iPattern, int iSelected) {
 	if (iPattern < 0 || iPattern >= kPatternCount) {
 		return;
 	}
-	const TJBox_Int32 length = PatternLength(iPattern);
+	const TQuantisation quantisation = TQuantisation::FromMessageValue(fLiveInput.QuantisationValue());
+	if (quantisation == fPatterns[iPattern].Quantisation()) {
+		return;
+	}
 	if (iPattern == iSelected || iPattern == fPreviousPattern) {
 		fSounding.EndPatternNotes();
 	}
-	const TJBox_Int32 semiquaver = static_cast<TJBox_Int32>(kPPQPerCrotchet / 4.0);
-	fPatterns[iPattern].Quantise(semiquaver, length);
-	fControllers.QuantiseSustain(iPattern, length, semiquaver);
+	fPatterns[iPattern].SetQuantisation(quantisation);
 	AfterReplacing(iPattern);
 }
 
@@ -581,6 +589,8 @@ void CRecNRun::BeforeReplacing(int iPattern, int iSelected) {
 }
 
 void CRecNRun::AfterReplacing(int iPattern) {
+	fControllers.SetQuantisation(iPattern, fPatterns[iPattern].Quantisation());
+
 	// The notes. The kept pattern is not the start of what is held any
 	// more, unless it is the start of the new notes.
 	const TJBox_Value kept = JBox_LoadMOMPropertyByTag(fCustomProperties, kFirstKeptPatternTag + iPattern);
@@ -765,8 +775,8 @@ void CRecNRun::PlayPattern(TJBox_Float64 iTicksPerFrame) {
 
 	// Notes starting in this batch, which covers the pattern from `from` on,
 	// wrapping round at its end.
-	for (int i = 0; i < pattern.NoteCount(); ++i) {
-		const TRecordedNote& note = pattern.Note(i);
+	for (int i = 0; i < pattern.PlayedCount(); ++i) {
+		const TRecordedNote& note = pattern.Played(i);
 		// After the time signature changed, notes beyond the end do not play.
 		if (note.fStart >= fLength) {
 			continue;
@@ -1039,6 +1049,7 @@ void CRecNRun::HandleRecordMessage() {
 			fLaunchnikRec = kLaunchnikRecOn;
 			fRunning = true;
 			fRecBars = fLiveInput.RecordBars();
+			fRecQuantisation = TQuantisation::FromMessageValue(fLiveInput.QuantisationValue());
 			fRecordStarting = true;
 			break;
 		default:

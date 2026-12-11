@@ -52,11 +52,17 @@ KEEP flashes if the pattern had been kept, so click it before you save the song.
 
 ## Quantising patterns
 
-Connected in the same way, picking a clip of that track in Launchnik's quantise mode, alone or with its scene, tells Rec'n'Run to quantise the pattern of the clip's row: the start of every note moves to the nearest semiquaver, counted from the pattern's first beat, and so does every press of the sustain pedal. Notes and presses keep their length; other controllers stay as they are. A note exactly halfway between two semiquavers moves to the later one, and one in the last half semiquaver of the pattern moves onto the first beat. A note that now runs past the end of the pattern is cut off there. Two notes of the same pitch that land on the same semiquaver become one, with the higher velocity and the longer length; presses of the pedal that now overlap become one too.
+Each pattern has a quantisation: off, or a grid of 1/32, 1/16, 1/8, 1/4, 1/2 or 1 bar, straight or as triplets, with a shuffle of 53%, 56%, 60%, 65%, 70% or 75%, or none. Rec'n'Run keeps your notes exactly as you played them and applies the quantisation as it plays them back, so you can change it or turn it off again at any time, and notes you overdub later are quantised too.
 
-Rec'n'Run quantises at once, whether it is on, off or bypassed, running or not, and only once: everything recorded so far, kept or not, but nothing you record afterwards, until the next quantise. If the pattern is playing, its notes end and it plays on, quantised, from the same place; if REC records into it, recording carries on.
+Quantised, the start of every note is played on the nearest step of the grid, counted from the pattern's first beat, and so is every press of the sustain pedal. With a shuffle, every second step is played later: at 75%, half a step. Triplet grids play without shuffle. Notes and presses keep their length; other controllers stay as they are. A note exactly halfway between two steps is played on the later one, and one that would land on the end of the pattern on its first beat. A note that now runs past the end of the pattern is cut off there. Two notes of the same pitch that land on the same step are played as one, with the higher velocity and the longer length; presses of the pedal that now overlap become one too. The display shows the notes where they are heard.
 
-KEEP flashes if anything moved, so click it before you save the song. Undoing the quantise in Reason does not bring the old timing back; undoing the keep after it does.
+You set the quantisation from Launchnik: in its setup mode, its QUANTISE button opens quantise setup, where you choose the grid, triplets and shuffle, and whether quantisation is OFF, ON or AUTO. Connected as for recording, picking a clip of that track in Launchnik's quantise mode, alone or with its scene, gives the pattern of the clip's row that quantisation, or turns its quantisation off if Launchnik's is OFF. With AUTO, a pattern that Launchnik records into while it is empty gets it as soon as recording starts. A pattern recorded with a click on REC starts unquantised. Clearing a pattern turns its quantisation off; duplicating one copies it.
+
+Rec'n'Run changes the quantisation at once, whether it is on, off or bypassed, running or not. If the pattern is playing, its notes end and it plays on from the same place; if REC records into it, recording carries on.
+
+KEEP flashes if the quantisation changed, so click it before you save the song. Undoing the quantise in Reason does not bring the old quantisation back; undoing the keep after it does. Rec'n'Run does not follow Reason's global shuffle, which rack extensions cannot read.
+
+Patterns kept by earlier versions of Rec'n'Run open unquantised; those that were quantised then keep the timing they were quantised to.
 
 ## Nudging early notes
 

@@ -1,4 +1,5 @@
 #include "LiveInput.h"
+#include "Quantisation.h"
 #include "Controllers.h"
 
 namespace {
@@ -40,7 +41,8 @@ CLiveInput::CLiveInput()
 	fPatternToClear(-1),
 	fQuantiseValue(0),
 	fPatternToQuantise(-1),
-	fRecordBars(kDefaultBars)
+	fRecordBars(kDefaultBars),
+	fQuantisationValue(0)
 {
 	for (bool& held : fPolyHeld) {
 		held = false;
@@ -175,6 +177,7 @@ void CLiveInput::ReceiveControl(bool iConnected, float iControl) {
 		fClearValue = 0;
 		fQuantiseValue = 0;
 		fRecordBars = kDefaultBars;
+		fQuantisationValue = 0;
 		fControlValid = false;
 		return;
 	}
@@ -228,6 +231,10 @@ void CLiveInput::ApplyController(int iNumber, int iValue) {
 			fPatternToQuantise = iValue - 1;
 		}
 		fQuantiseValue = iValue;
+		return;
+	}
+	if (iNumber == kQuantisationNumber) {
+		fQuantisationValue = iValue >= 0 && iValue <= TQuantisation::kMaxMessageValue ? iValue : 0;
 		return;
 	}
 	if (iNumber == kLengthNumber) {

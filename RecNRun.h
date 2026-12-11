@@ -36,6 +36,11 @@
 // armed, record and stop. They switch REC beside the REC button, whichever
 // changed last winning (CONTEXT.md, "Record message").
 //
+// Launchnik's quantise and quantisation messages give a pattern a
+// quantisation, which plays its notes and sustain where it puts them, the
+// notes as recorded staying as they are (CONTEXT.md, "Quantisation",
+// docs/adr/0005).
+//
 // Launchnik's duplicate messages arrive there too: each makes one pattern an
 // exact copy of another, notes and controllers, at once, whatever the device
 // is doing (CONTEXT.md, "Duplicate message").
@@ -158,6 +163,10 @@ private:
 	// The length an empty pattern takes when recording starts into it: four
 	// bars after a click on REC, Launchnik's after its record message.
 	int fRecBars = CPattern::kDefaultBars;
+	// The quantisation an empty pattern takes when recording starts into it:
+	// off after a click on REC, the last quantisation message's after
+	// Launchnik's record message.
+	TQuantisation fRecQuantisation;
 	// Whether Launchnik's record message started recording in this batch.
 	bool fRecordStarting = false;
 	bool fTransportPlaying = false;
