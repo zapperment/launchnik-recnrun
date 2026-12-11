@@ -69,7 +69,7 @@ void CControllers::SetBars(int iPattern, int iBars) {
 			steps[step] = -1;
 		}
 	}
-	fChanged[iPattern] = true;
+	MarkChanged(iPattern);
 }
 
 short* CControllers::Steps(int iPattern, int iController) {
@@ -83,6 +83,7 @@ const short* CControllers::Steps(int iPattern, int iController) const {
 CControllers::CControllers() {
 	for (int pattern = 0; pattern < kPatternCount; ++pattern) {
 		fBars[pattern] = kDefaultBars;
+		fPlayedSustainLength[pattern] = -1.0;
 		Clear(pattern);
 		fChanged[pattern] = false;
 	}
@@ -225,6 +226,9 @@ void CControllers::Advance(bool iRunning, bool iRecording, int iPattern, double 
 			fOutput[controller] = fLive[controller];
 		}
 		else {
+			if (controller == kSustain && fQuantisation[iPattern].IsOn()) {
+				UpdatePlayedSustain(iPattern, iLength);
+			}
 			const int value = PlaybackValue(iPattern, controller, iPosition, iLength);
 			if (value >= 0) {
 				fOutput[controller] = value;
@@ -240,7 +244,7 @@ void CControllers::Advance(bool iRunning, bool iRecording, int iPattern, double 
 }
 
 int CControllers::PlaybackValue(int iPattern, int iController, double iPosition, double iLength) const {
-	const short* steps = Steps(iPattern, iController);
+	const short* steps = iController == kSustain && fQuantisation[iPattern].IsOn() ? fPlayedSustain[iPattern] : Steps(iPattern, iController);
 	const int stepCount = StepCount(iController, fBars[iPattern]);
 	const double at = iPosition * stepCount / iLength;
 	const int step = Clamp(static_cast<int>(at), 0, stepCount - 1);
@@ -276,48 +280,45 @@ double CControllers::GetOutput(int iController) const {
 	return value / 127.0;
 }
 
-void CControllers::QuantiseSustain(int iPattern, double iLength, double iGrid) {
-	if (iPattern < 0 || iPattern >= kPatternCount || iLength <= 0.0 || iGrid <= 0.0) {
+void CControllers::QuantiseSustainSteps(const short iSteps[], int iStepCount, double iLength, double iBarLength, const TQuantisation& iQuantisation, short oSteps[]) {
+	if (!iQuantisation.IsOn() || iLength <= 0.0 || iStepCount <= 0) {
+		for (int step = 0; step < iStepCount; ++step) {
+			oSteps[step] = iSteps[step];
+		}
 		return;
 	}
-	const short* steps = fSustainSteps[iPattern];
-	const int stepCount = StepCount(kSustain, fBars[iPattern]);
-	short moved[kMaxSustainStepCount];
-	for (int step = 0; step < stepCount; ++step) {
-		moved[step] = -1;
+	for (int step = 0; step < iStepCount; ++step) {
+		oSteps[step] = -1;
 	}
-	const double stepLength = iLength / stepCount;
+	const double stepLength = iLength / iStepCount;
 	int step = 0;
-	while (step < stepCount) {
+	while (step < iStepCount) {
 		int first = step;
 		int last = step;
 		int down = step;
-		if (steps[step] == 127) {
-			while (last + 1 < stepCount && steps[last + 1] == 127) {
+		if (iSteps[step] == 127) {
+			while (last + 1 < iStepCount && iSteps[last + 1] == 127) {
 				++last;
 			}
 			step = last + 1;
-			if (first > 0 && steps[first - 1] == 0) {
+			if (first > 0 && iSteps[first - 1] == 0) {
 				--first;
 			}
-			if (last + 1 < stepCount && steps[last + 1] == 0) {
+			if (last + 1 < iStepCount && iSteps[last + 1] == 0) {
 				++last;
 			}
 		}
 		else {
-			const bool tap = steps[step] == 0 && (step == 0 || steps[step - 1] != 127) && (step + 1 == stepCount || steps[step + 1] != 127);
+			const bool tap = iSteps[step] == 0 && (step == 0 || iSteps[step - 1] != 127) && (step + 1 == iStepCount || iSteps[step + 1] != 127);
 			++step;
 			if (!tap) {
 				continue;
 			}
 		}
 		// Where the pedal goes down, and where it goes down once quantised.
-		double target = static_cast<int>(down * stepLength / iGrid + 0.5) * iGrid;
-		if (target >= iLength) {
-			target = 0.0;
-		}
+		const double target = iQuantisation.Start(down * stepLength, iLength, iBarLength);
 		int targetStep = static_cast<int>(target / stepLength + 0.5);
-		if (targetStep >= stepCount) {
+		if (targetStep >= iStepCount) {
 			targetStep = 0;
 		}
 		const int shift = targetStep - down;
@@ -325,17 +326,27 @@ void CControllers::QuantiseSustain(int iPattern, double iLength, double iGrid) {
 			const int to = from + shift;
 			// On wins over off, and off over nothing, so overlapping presses
 			// become one.
-			if (to >= 0 && to < stepCount && steps[from] > moved[to]) {
-				moved[to] = steps[from];
+			if (to >= 0 && to < iStepCount && iSteps[from] > oSteps[to]) {
+				oSteps[to] = iSteps[from];
 			}
 		}
 	}
-	for (int at = 0; at < stepCount; ++at) {
-		if (fSustainSteps[iPattern][at] != moved[at]) {
-			fSustainSteps[iPattern][at] = moved[at];
-			fChanged[iPattern] = true;
-		}
+}
+
+void CControllers::SetQuantisation(int iPattern, const TQuantisation& iQuantisation) {
+	if (iPattern < 0 || iPattern >= kPatternCount || iQuantisation == fQuantisation[iPattern]) {
+		return;
 	}
+	fQuantisation[iPattern] = iQuantisation;
+	fPlayedSustainLength[iPattern] = -1.0;
+}
+
+void CControllers::UpdatePlayedSustain(int iPattern, double iLength) {
+	if (iLength == fPlayedSustainLength[iPattern]) {
+		return;
+	}
+	fPlayedSustainLength[iPattern] = iLength;
+	QuantiseSustainSteps(fSustainSteps[iPattern], StepCount(kSustain, fBars[iPattern]), iLength, iLength / fBars[iPattern], fQuantisation[iPattern], fPlayedSustain[iPattern]);
 }
 
 bool CControllers::HoldsAny(int iPattern) const {
@@ -368,8 +379,13 @@ void CControllers::SetStep(int iPattern, int iController, int iStep, int iValue)
 	short& step = Steps(iPattern, iController)[iStep];
 	if (step != value) {
 		step = static_cast<short>(value);
-		fChanged[iPattern] = true;
+		MarkChanged(iPattern);
 	}
+}
+
+void CControllers::MarkChanged(int iPattern) {
+	fChanged[iPattern] = true;
+	fPlayedSustainLength[iPattern] = -1.0;
 }
 
 void CControllers::Clear(int iPattern) {
@@ -379,7 +395,7 @@ void CControllers::Clear(int iPattern) {
 			steps[step] = -1;
 		}
 	}
-	fChanged[iPattern] = true;
+	MarkChanged(iPattern);
 }
 
 bool CControllers::TakeChanged(int iPattern) {
@@ -521,6 +537,6 @@ bool CControllers::Load(int iPattern, const char iText[], int iLength) {
 			held[step] = steps[step];
 		}
 	}
-	fChanged[iPattern] = true;
+	MarkChanged(iPattern);
 	return true;
 }

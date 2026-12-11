@@ -49,6 +49,10 @@ public:
 	// Launchnik's length message (see Launchnik's ADR 0014): the length of
 	// its switch intervals in bars, 1, 2, 4, 8 or 16, sent before a record.
 	static const int kLengthNumber = 106;
+	// Launchnik's quantisation message (see Launchnik's ADR 0019): 0 for off,
+	// 1..84 for a quantisation (TQuantisation::MessageValue()), sent before
+	// each quantise message and each record message that starts recording.
+	static const int kQuantisationNumber = 107;
 	static const int kDefaultBars = 4;
 	static const int kNumberChannel = 0;
 	static const int kValueChannel = 1;
@@ -87,6 +91,9 @@ public:
 	// The length the last length message brought, in bars; four bars until
 	// one arrives, and once the control input is unplugged.
 	int RecordBars() const { return fRecordBars; }
+	// The quantisation the last quantisation message brought; off until one
+	// arrives, and once the control input is unplugged.
+	int QuantisationValue() const { return fQuantisationValue; }
 
 private:
 	void AddNote(int iNoteNumber, int iVelocity);
@@ -129,4 +136,5 @@ private:
 	int fQuantiseValue;
 	int fPatternToQuantise;
 	int fRecordBars;
+	int fQuantisationValue;
 };

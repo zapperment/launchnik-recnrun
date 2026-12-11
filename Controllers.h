@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Quantisation.h"
+
 // Vocabulary follows CONTEXT.md: controllers, pedals, sustain, controller
 // outputs, live inputs, pattern, REC, running.
 //
@@ -118,22 +120,29 @@ public:
 	static bool ReadController(const char iText[], int iLength, int iBars, int& ioAt, int& oController, short oSteps[]);
 	void Clear(int iPattern);
 
-	// Moves every press of the sustain pedal in a pattern iLength ticks long
-	// so that the pedal goes down on the nearest multiple of iGrid ticks, a
-	// press exactly halfway to the later one, and one that would go down at
-	// the end of the pattern at its start instead. A press keeps its
-	// length, but is cut off at the end of the pattern; presses that then
-	// overlap become one. A press is a stretch of steps that are on, with the
-	// step in which the pedal went down and the one in which it was let go,
-	// if they are off; the pedal goes down where the steps that are on begin.
-	// A step that is off between steps that hold nothing is a press of its
-	// own. The other controllers are left as they are.
-	void QuantiseSustain(int iPattern, double iLength, double iGrid);
+	// A pattern's quantisation, which moves the presses of its sustain pedal
+	// as it is played back (QuantiseSustainSteps()); the steps as recorded
+	// stay as they are. Off for a new device; Clear() and Load() leave it.
+	void SetQuantisation(int iPattern, const TQuantisation& iQuantisation);
+
+	// The iStepCount steps of the sustain pedal, iSteps, of a pattern iLength
+	// ticks long, as iQuantisation plays them, in oSteps: every press moved
+	// so that the pedal goes down where iQuantisation puts it
+	// (TQuantisation::Start()). A press keeps its length, but is cut off at
+	// the end of the pattern; presses that then overlap become one. A press
+	// is a stretch of steps that are on, with the step in which the pedal
+	// went down and the one in which it was let go, if they are off; the
+	// pedal goes down where the steps that are on begin. A step that is off
+	// between steps that hold nothing is a press of its own. Off, oSteps is
+	// iSteps.
+	static void QuantiseSustainSteps(const short iSteps[], int iStepCount, double iLength, double iBarLength, const TQuantisation& iQuantisation, short oSteps[]);
 
 	// Whether a pattern's controllers changed since this was last asked.
 	bool TakeChanged(int iPattern);
 
 private:
+	void MarkChanged(int iPattern);
+	void UpdatePlayedSustain(int iPattern, double iLength);
 	void FinishStep();
 	void FinishSustainStep();
 	void RecordSustain(int iPattern, double iPosition, double iLength);
@@ -146,6 +155,11 @@ private:
 	short fSustainSteps[kPatternCount][kMaxSustainStepCount];
 	int fBars[kPatternCount];
 	bool fChanged[kPatternCount];
+	// Each pattern's quantisation, and its sustain as played back, worked
+	// out for a pattern fPlayedSustainLength ticks long, or -1 if not yet.
+	TQuantisation fQuantisation[kPatternCount];
+	short fPlayedSustain[kPatternCount][kMaxSustainStepCount];
+	double fPlayedSustainLength[kPatternCount];
 
 	int fLive[kControllerCount];
 	// Whether a controller was moved, or a switch on, since the last batch.

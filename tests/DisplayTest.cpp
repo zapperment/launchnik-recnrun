@@ -166,6 +166,22 @@ void TestNotesPaintAPianoRollAndVelocityBars() {
 	CHECK(recorder.HasRect(300.0f + 2389.0f / 2.0f, lanes[1].fBottom - velocityHeight * 64.0f / 127.0f, 305.0f + 2389.0f / 2.0f, lanes[1].fBottom));
 }
 
+void TestNotesArePaintedWhereTheirQuantisationPlaysThem() {
+	CPattern pattern;
+	pattern.Add(Note(kLength / 2 + 100, kLength / 4, 60, 127));
+	TQuantisation quarters;
+	quarters.fGrid = TQuantisation::kGridQuarter;
+	pattern.SetQuantisation(quarters);
+	CRecorder recorder;
+	CDisplay::Paint(pattern.Text(), pattern.TextLength(), "", 0, kLength, kArea, recorder);
+	bool shown[CDisplay::kLaneCount] = {};
+	shown[CDisplay::kNotesLane] = true;
+	shown[CDisplay::kVelocityLane] = true;
+	CDisplay::TLane lanes[CDisplay::kLaneCount];
+	CDisplay::Arrange(shown, 0.0f, 1383.0f, lanes);
+	CHECK(recorder.HasRect(300.0f + 2389.0f / 2.0f, lanes[1].fTop, 305.0f + 2389.0f / 2.0f, lanes[1].fBottom));
+}
+
 void TestNotesBeyondThePatternAreLeftOut() {
 	CPattern pattern;
 	pattern.Add(Note(kLength, 100, 60, 100));
@@ -331,6 +347,7 @@ int main() {
 	TestNoteRowsAreAtMostTwentyPixelsAndCentred();
 	TestAnEmptyPatternPaintsNothing();
 	TestNotesPaintAPianoRollAndVelocityBars();
+	TestNotesArePaintedWhereTheirQuantisationPlaysThem();
 	TestNotesBeyondThePatternAreLeftOut();
 	TestControllersPaintGraphsAndBlocks();
 	TestASwitchStaysOnUntilItGoesOff();

@@ -2,7 +2,8 @@
 
 namespace {
 
-const char kFormatVersion = '2';
+const char kFormatVersion = '3';
+const char kUnquantisedFormatVersion = '2';
 const char kOldFormatVersion = '1';
 
 const char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -73,11 +74,28 @@ bool CPattern::ReadInfo(const char iText[], int iLength, TTextInfo& oInfo) {
 		oInfo.fFirstNoteAt = 1;
 		return true;
 	}
-	if (iText[0] != kFormatVersion || iLength < 2 || !IsBars(DigitValue(iText[1]))) {
+	if ((iText[0] != kFormatVersion && iText[0] != kUnquantisedFormatVersion) || iLength < 2 || !IsBars(DigitValue(iText[1]))) {
 		return false;
 	}
 	oInfo.fBars = DigitValue(iText[1]);
+	oInfo.fQuantisation = TQuantisation();
 	oInfo.fFirstNoteAt = 2;
+	if (iText[0] == kFormatVersion) {
+		if (iLength < kHeaderLength) {
+			return false;
+		}
+		const int grid = DigitValue(iText[2]);
+		const int shuffle = DigitValue(iText[3]);
+		if (grid < 0 || grid > 12 || shuffle < 0 || shuffle >= TQuantisation::kShuffleCount) {
+			return false;
+		}
+		if (grid > 0) {
+			oInfo.fQuantisation.fGrid = grid > 6 ? grid - 6 : grid;
+			oInfo.fQuantisation.fTriplets = grid > 6;
+			oInfo.fQuantisation.fShuffle = shuffle;
+		}
+		oInfo.fFirstNoteAt = kHeaderLength;
+	}
 	return true;
 }
 
@@ -91,12 +109,73 @@ void CPattern::SetBars(int iBars) {
 	}
 	fBars = iBars;
 	Encode();
+	UpdatePlayed();
 }
 
 void CPattern::Clear() {
 	fNoteCount = 0;
 	fTextLength = 0;
 	fText[0] = 0;
+	fQuantisation = TQuantisation();
+	fPlayedCount = 0;
+}
+
+void CPattern::SetQuantisation(const TQuantisation& iQuantisation) {
+	if (iQuantisation == fQuantisation) {
+		return;
+	}
+	fQuantisation = iQuantisation.IsOn() ? iQuantisation : TQuantisation();
+	Encode();
+	UpdatePlayed();
+}
+
+void CPattern::SetBarLength(TJBox_Int32 iBarLength) {
+	if (iBarLength <= 0 || iBarLength == fBarLength) {
+		return;
+	}
+	fBarLength = iBarLength;
+	UpdatePlayed();
+}
+
+TRecordedNote CPattern::PlayedNote(const TRecordedNote& iNote, const TQuantisation& iQuantisation, TJBox_Int32 iLength, TJBox_Int32 iBarLength) {
+	TRecordedNote note = iNote;
+	if (!iQuantisation.IsOn() || note.fStart >= iLength) {
+		return note;
+	}
+	note.fStart = static_cast<TJBox_Int32>(iQuantisation.Start(note.fStart, iLength, iBarLength));
+	if (note.fLength > iLength - note.fStart) {
+		note.fLength = iLength - note.fStart;
+	}
+	return note;
+}
+
+void CPattern::UpdatePlayed() {
+	fPlayedCount = 0;
+	for (int i = 0; i < fNoteCount; ++i) {
+		AddPlayed(fNotes[i]);
+	}
+}
+
+void CPattern::AddPlayed(const TRecordedNote& iNote) {
+	const TRecordedNote note = PlayedNote(iNote, fQuantisation, Length(), fBarLength);
+	// While quantised, a note of the same pitch that starts at the same place
+	// already takes this one in.
+	if (fQuantisation.IsOn()) {
+		for (int i = 0; i < fPlayedCount; ++i) {
+			TRecordedNote& other = fPlayed[i];
+			if (other.fNoteNumber == note.fNoteNumber && other.fStart == note.fStart) {
+				if (note.fVelocity > other.fVelocity) {
+					other.fVelocity = note.fVelocity;
+				}
+				if (note.fLength > other.fLength) {
+					other.fLength = note.fLength;
+				}
+				return;
+			}
+		}
+	}
+	fPlayed[fPlayedCount] = note;
+	++fPlayedCount;
 }
 
 void CPattern::Load(const char iText[], int iLength) {
@@ -106,6 +185,7 @@ void CPattern::Load(const char iText[], int iLength) {
 		return;
 	}
 	fBars = info.fBars;
+	fQuantisation = info.fQuantisation;
 	for (int at = info.fFirstNoteAt; at + kNoteTextLength <= iLength; at += kNoteTextLength) {
 		TRecordedNote note;
 		if (DecodeNote(iText + at, info.fVersion, note)) {
@@ -121,56 +201,14 @@ bool CPattern::Add(const TRecordedNote& iNote) {
 	}
 	fNotes[fNoteCount] = iNote;
 	++fNoteCount;
+	AddPlayed(iNote);
 	if (fTextLength == 0) {
-		fText[0] = kFormatVersion;
-		fText[1] = kDigits[fBars];
-		fTextLength = 2;
+		EncodeHeader();
 	}
 	EncodeNote(iNote, fText + fTextLength);
 	fTextLength += kNoteTextLength;
 	fText[fTextLength] = 0;
 	return true;
-}
-
-void CPattern::Quantise(TJBox_Int32 iGrid, TJBox_Int32 iLength) {
-	if (iGrid <= 0 || iLength <= 0) {
-		return;
-	}
-	int count = 0;
-	for (int i = 0; i < fNoteCount; ++i) {
-		TRecordedNote note = fNotes[i];
-		if (note.fStart < iLength) {
-			TJBox_Int32 start = (note.fStart + iGrid / 2) / iGrid * iGrid;
-			if (start >= iLength) {
-				start = 0;
-			}
-			note.fStart = start;
-			if (note.fLength > iLength - start) {
-				note.fLength = iLength - start;
-			}
-		}
-		// A note of the same pitch that starts at the same place already
-		// takes this one in.
-		bool merged = false;
-		for (int j = 0; j < count && !merged; ++j) {
-			TRecordedNote& other = fNotes[j];
-			if (other.fNoteNumber == note.fNoteNumber && other.fStart == note.fStart) {
-				if (note.fVelocity > other.fVelocity) {
-					other.fVelocity = note.fVelocity;
-				}
-				if (note.fLength > other.fLength) {
-					other.fLength = note.fLength;
-				}
-				merged = true;
-			}
-		}
-		if (!merged) {
-			fNotes[count] = note;
-			++count;
-		}
-	}
-	fNoteCount = count;
-	Encode();
 }
 
 void CPattern::Encode() {
@@ -179,14 +217,22 @@ void CPattern::Encode() {
 		fText[0] = 0;
 		return;
 	}
-	fText[0] = kFormatVersion;
-	fText[1] = kDigits[fBars];
-	fTextLength = 2;
+	EncodeHeader();
 	for (int i = 0; i < fNoteCount; ++i) {
 		EncodeNote(fNotes[i], fText + fTextLength);
 		fTextLength += kNoteTextLength;
 	}
 	fText[fTextLength] = 0;
+}
+
+void CPattern::EncodeHeader() {
+	const int grid = fQuantisation.IsOn() ? fQuantisation.fGrid + (fQuantisation.fTriplets ? 6 : 0) : 0;
+	const int shuffle = fQuantisation.IsOn() ? fQuantisation.fShuffle : 0;
+	fText[0] = kFormatVersion;
+	fText[1] = kDigits[fBars];
+	fText[2] = kDigits[grid];
+	fText[3] = kDigits[shuffle];
+	fTextLength = kHeaderLength;
 }
 
 bool CPattern::StartsWith(const char iText[], int iLength) const {
