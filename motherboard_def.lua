@@ -10,10 +10,14 @@ format_version = "4.0"
 --   RUN, pressed (a change either way is one press):  2
 --   REC, pressed (a change either way is one press):  3
 --   pattern button clicks, counted:        4
+--   UNDO clicks, counted:                  5
 --   film strip frame of the pattern buttons:  10
 --   film strip frame of the RUN button:       11
 --   film strip frame of the REC button:       12
 --   patterns with notes not yet kept, one bit each:  13
+--   film strip frame of the KEEP button:      14
+--   where the display's playhead is:          15
+--   film strip frame of the UNDO button:      16
 --   kept patterns 1 to 8:                  21 to 28
 --   kept controllers of patterns 1 to 8:   31 to 38
 --   controls 1 to 8 (Remote):              41 to 48
@@ -76,6 +80,19 @@ local document_properties = {
 		persistence = "none",
 		ui_name = jbox.ui_text("text_pattern_clicks"),
 		ui_type = jbox.ui_linear{ min = 0, max = 127, units = { { decimals = 0 } } },
+	},
+	-- Counts clicks on UNDO round and round, 0, 1, 2: a click counts on by
+	-- one. Like every click that reaches the realtime code, it is a step of
+	-- Reason's undo history; undoing it in Reason counts back by one, which
+	-- the realtime code ignores, as an undo cannot be undone, and redoing it
+	-- counts on again, which undoes once more.
+	undo = jbox.number{
+		property_tag = 5,
+		default = 0,
+		steps = 3,
+		persistence = "none",
+		ui_name = jbox.ui_text("text_undo"),
+		ui_type = jbox.ui_linear{ min = 0, max = 2, units = { { decimals = 0 } } },
 	},
 }
 
@@ -153,6 +170,15 @@ local realtime_properties = {
 		default = 2,
 		steps = 3,
 		ui_name = jbox.ui_text("text_keep_light_frame"),
+		ui_type = jbox.ui_linear{ min = 0, max = 2, units = { { decimals = 0 } } },
+	},
+	-- 0 unlit (a step to undo), 1 lit (for 200 ms after an undo), 2
+	-- inactive (no step to undo).
+	undo_light_frame = jbox.number{
+		property_tag = 16,
+		default = 2,
+		steps = 3,
+		ui_name = jbox.ui_text("text_undo_light_frame"),
 		ui_type = jbox.ui_linear{ min = 0, max = 2, units = { { decimals = 0 } } },
 	},
 	-- Where the display's playhead is: 0 while the device is not

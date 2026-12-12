@@ -38,6 +38,14 @@ Press RECORD on Launchnik, or Record on a Launchpad Pro [MK3], and pick a clip o
 
 What Launchnik records is kept, like anything else recorded, only with the next click on KEEP, REC, RUN or a pattern button. KEEP flashes while anything recorded is not yet kept: click it before you save the song, or the take is lost.
 
+## Undoing a take
+
+Messed up a take? Click UNDO, right of KEEP, and it is gone, with nothing else: what you recorded before and anything kept stay. Each click takes back one more step, newest first: a take, which is everything recorded into one pattern from the moment recording starts into it until it stops (all passes of an overdub are one take), or what a duplicate, clear or quantise from Launchnik changed. Up to 16 steps can be taken back, but only those not yet kept; KEEP goes on flashing while anything is still not kept. UNDO is lit for a moment by each undo, and looks inactive while there is nothing to undo.
+
+From Launchnik, double-click its CLEAR button, or double-tap Clear on a Launchpad: Launchnik tells the Rec'n'Run of the track it last recorded through to undo, as if you clicked UNDO. Undoing while recording discards the take so far, and recording carries on as a new take.
+
+A click on REC that ends a take keeps it, so UNDO is mainly for takes recorded through Launchnik, and for undoing while REC is still on. An undo cannot be undone: undoing a click on UNDO in Reason does nothing (see [0006](docs/adr/0006-undo-steps-live-only-in-the-realtime-code.md)).
+
 ## Duplicating patterns
 
 Set output A of a Launchnik track to Rec'n'Run mode, with the top position of its switch, connect it to the Pattern Select input and the track's live outputs to the live inputs. Each launch button of the track then plays the pattern of its row, pattern 1 in row 1 and so on. When you duplicate a clip of that track onto another of its launch buttons, or a scene, Launchnik tells Rec'n'Run through the control cable to copy the source's pattern onto the destination's: notes and controllers, everything recorded so far, kept or not. What the destination held is replaced. Rec'n'Run copies at once, whether it is on, off or bypassed, running or not; if the destination is playing, the copy plays on from the same place, and if REC records into it, recording carries on on top of the copy.
@@ -74,7 +82,7 @@ Nobody's timing is perfect. With REC on, a note you strike up to a demisemiquave
 python3 build45.py local45 Testing
 ```
 
-Recording and playing back controllers, reading the live inputs, which notes sound, and what the display shows can be tested without Reason:
+Recording and playing back controllers, reading the live inputs, which notes sound, which steps UNDO takes back, and what the display shows can be tested without Reason:
 
 ```bash
 ./tests/run.sh

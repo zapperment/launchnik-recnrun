@@ -41,6 +41,8 @@ CLiveInput::CLiveInput()
 	fPatternToClear(-1),
 	fQuantiseValue(0),
 	fPatternToQuantise(-1),
+	fUndoValue(0),
+	fUndoRequested(false),
 	fRecordBars(kDefaultBars),
 	fQuantisationValue(0)
 {
@@ -80,6 +82,7 @@ void CLiveInput::Receive(bool iGateConnected, float iGate, bool iNoteConnected, 
 	fDuplicateDestination = -1;
 	fPatternToClear = -1;
 	fPatternToQuantise = -1;
+	fUndoRequested = false;
 
 	// Poly CV needs both cables, each with its own handshake; a cable that is
 	// unplugged or not negative needs the handshake again.
@@ -176,6 +179,7 @@ void CLiveInput::ReceiveControl(bool iConnected, float iControl) {
 		fDuplicateValue = 0;
 		fClearValue = 0;
 		fQuantiseValue = 0;
+		fUndoValue = 0;
 		fRecordBars = kDefaultBars;
 		fQuantisationValue = 0;
 		fControlValid = false;
@@ -231,6 +235,13 @@ void CLiveInput::ApplyController(int iNumber, int iValue) {
 			fPatternToQuantise = iValue - 1;
 		}
 		fQuantiseValue = iValue;
+		return;
+	}
+	if (iNumber == kUndoNumber) {
+		if (iValue != fUndoValue && iValue == 1) {
+			fUndoRequested = true;
+		}
+		fUndoValue = iValue;
 		return;
 	}
 	if (iNumber == kQuantisationNumber) {
