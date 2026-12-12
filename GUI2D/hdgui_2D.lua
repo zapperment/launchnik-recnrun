@@ -88,6 +88,20 @@ local front_widgets = {
 		values = with_keep_values({}),
 	},
 	jbox.sequence_meter{
+		graphics = { node = "UndoLight" },
+		value = "/custom_properties/undo_light_frame",
+	},
+	-- Unlike the other buttons, UNDO keeps nothing.
+	jbox.custom_display{
+		graphics = { node = "UndoClick" },
+		background = "transparent",
+		display_width_pixels = 210,
+		display_height_pixels = 215,
+		draw_function = "Transparent_Draw",
+		gesture_function = "UndoButton_Gesture",
+		values = { "/custom_properties/undo", "/custom_properties/undo_light_frame" },
+	},
+	jbox.sequence_meter{
 		graphics = { node = "PatternLights" },
 		value = "/custom_properties/pattern_light_frame",
 	},

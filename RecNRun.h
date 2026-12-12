@@ -7,6 +7,7 @@
 #include "PatternSelection.h"
 #include "EarlyNotes.h"
 #include "SoundingNotes.h"
+#include "Steps.h"
 
 // Launchnik Rec'n'Run, a Player that records notes into eight patterns and
 // plays them back; vocabulary follows CONTEXT.md.
@@ -44,6 +45,10 @@
 // Launchnik's duplicate messages arrive there too: each makes one pattern an
 // exact copy of another, notes and controllers, at once, whatever the device
 // is doing (CONTEXT.md, "Duplicate message").
+//
+// UNDO takes back the newest step not yet kept: a take, or what a duplicate,
+// clear or quantise message changed (CSteps, CONTEXT.md, "UNDO",
+// docs/adr/0006). A click on it and Launchnik's undo message do the same.
 //
 // The display shows the selected pattern from realtime strings of its own,
 // a mirror of the selected pattern's texts and its length in ticks; it lists
@@ -103,6 +108,15 @@ private:
 	// working out what of it is kept.
 	void BeforeReplacing(int iPattern, int iSelected);
 	void AfterReplacing(int iPattern);
+	// What iPattern holds now, notes and controllers, for CSteps.
+	CSteps::TState StateOf(int iPattern) const;
+	// Begins a take when recording into iSelected starts, or into another
+	// pattern, or goes on after a step ended the one there was.
+	void UpdateTake(int iSelected);
+	// Takes back the newest step; iSelected as for CopyPattern().
+	void Undo(int iSelected);
+	// Every keep, and every undo or patch in Reason, forgets all steps.
+	void ForgetSteps();
 	void UpdateControllerTexts();
 	void PublishControllers();
 	void PublishDisplay();
@@ -176,6 +190,15 @@ private:
 	TJBox_Int32 fPatternIndex = 0;
 	int fPatternClicks = 0;
 	CPatternSelection fSelection;
+
+	// The steps UNDO can take back, and the pattern recording goes into as
+	// UpdateTake() last saw it, or -1. Clicks on UNDO are counted round and
+	// round in three steps, so that undoing one in Reason, which counts back,
+	// is no click (see motherboard_def.lua).
+	CSteps fSteps;
+	int fTakeInto = -1;
+	int fUndoClicks = 0;
+	bool fUndoClicked = false;
 
 	// The patterns as held here, and how much of each one's text is kept.
 	CPattern fPatterns[kPatternCount];
@@ -253,7 +276,10 @@ private:
 	int fRunLightFrame = -1;
 	int fRecLightFrame = -1;
 	int fKeepLightFrame = -1;
+	int fUndoLightFrame = -1;
 	int fUnkeptBits = -1;
+	// Frames UNDO stays lit for after an undo.
+	TJBox_Float64 fUndoLitFrames = 0.0;
 	// Frames since KEEP started flashing, less whole flashes (lit and unlit).
 	TJBox_Float64 fKeepFlashFrames = 0.0;
 	TJBox_Int32 fWrittenPatternLength[kPatternCount] = { -1, -1, -1, -1, -1, -1, -1, -1 };

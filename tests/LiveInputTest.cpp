@@ -342,6 +342,38 @@ void TestClearMessagesArrive() {
 	CHECK(NextClear(sender, input) == 7);
 }
 
+bool NextUndo(CSender& ioSender, CLiveInput& ioInput) {
+	for (int i = 0; i < 4; ++i) {
+		ioSender.Send(ioInput);
+		if (ioInput.UndoRequested()) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void TestUndoMessagesArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	sender.Controller(CLiveInput::kUndoNumber, 1);
+	CHECK(NextUndo(sender, input));
+	CHECK(input.PatternToClear() == -1);
+	CHECK(input.ControllerChangeCount() == 0);
+	// Asked for once only, until 0 asks for nothing.
+	CHECK(!NextUndo(sender, input));
+	sender.Controller(CLiveInput::kUndoNumber, 0);
+	CHECK(!NextUndo(sender, input));
+	sender.Controller(CLiveInput::kUndoNumber, 1);
+	CHECK(NextUndo(sender, input));
+	// Other values ask for nothing.
+	sender.Controller(CLiveInput::kUndoNumber, 0);
+	sender.Send(input);
+	sender.Controller(CLiveInput::kUndoNumber, 2);
+	CHECK(!NextUndo(sender, input));
+}
+
 int NextQuantise(CSender& ioSender, CLiveInput& ioInput) {
 	for (int i = 0; i < 4; ++i) {
 		ioSender.Send(ioInput);
@@ -459,6 +491,7 @@ int main() {
 	TestPedalsArrive();
 	TestDuplicateMessagesArrive();
 	TestClearMessagesArrive();
+	TestUndoMessagesArrive();
 	TestQuantiseMessagesArrive();
 	TestQuantisationMessagesArrive();
 	TestLengthMessagesArrive();

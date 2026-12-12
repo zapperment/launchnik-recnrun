@@ -9,6 +9,10 @@ const TJBox_Float64 kPPQPerCrotchet = 15360.0;
 const int kBatchFrames = 64;
 // How long KEEP stays lit, and unlit, while it flashes.
 const TJBox_Float64 kKeepFlashSeconds = 0.25;
+// How long UNDO lights up for after an undo.
+const TJBox_Float64 kUndoLitSeconds = 0.2;
+// Clicks on UNDO are counted round and round in this many steps.
+const int kUndoClickSteps = 3;
 // A play position further than this from where the previous batch ended is a
 // jump (a semiquaver, as in Launchnik).
 const TJBox_Float64 kJumpTolerance = 3840.0;
@@ -219,6 +223,7 @@ void CRecNRun::UpdateControllerTexts() {
 		for (int part = 0; part < kControllerPartCount; ++part) {
 			fControllerPartDirty[pattern][part] = true;
 		}
+		fSteps.Changed(pattern, StateOf(pattern));
 	}
 }
 
@@ -252,6 +257,7 @@ void CRecNRun::PublishControllers() {
 // A keep copies what the parts show, which may lag a little behind what is
 // held here; anything else is an undo or a patch, which replaces what is held.
 void CRecNRun::LoadKeptControllers(int iPattern, TJBox_Value iValue) {
+	ForgetSteps();
 	int length = static_cast<int>(JBox_GetStringLength(iValue));
 	if (length > CControllers::kMaxTextLength) {
 		length = CControllers::kMaxTextLength;
@@ -292,6 +298,7 @@ void CRecNRun::LoadEverything() {
 	fRunning = CanRun() && fTransportPlaying;
 	fPatternIndex = static_cast<TJBox_Int32>(JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPatternIndex));
 	fPatternClicks = static_cast<int>(JBox_LoadMOMPropertyAsNumber(fCustomProperties, kPatternClicksTag));
+	fUndoClicks = static_cast<int>(JBox_LoadMOMPropertyAsNumber(fCustomProperties, kUndoTag));
 	const CPatternSelection::TReason reason = {
 		static_cast<int>(fPatternIndex),
 		JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportPatternStartPos),
@@ -341,6 +348,15 @@ void CRecNRun::HandleDiff(const TJBox_PropertyDiff& iDiff) {
 		}
 		else if (tag == kPatternClicksTag) {
 			fPatternClicks = static_cast<int>(JBox_GetNumber(iDiff.fCurrentValue));
+		}
+		// A click on UNDO counts on by one; undoing it in Reason counts
+		// back, which is no click.
+		else if (tag == kUndoTag) {
+			const int clicks = static_cast<int>(JBox_GetNumber(iDiff.fCurrentValue));
+			if (clicks == (fUndoClicks + 1) % kUndoClickSteps) {
+				fUndoClicked = true;
+			}
+			fUndoClicks = clicks;
 		}
 		// Each press of RUN starts or pauses the player on its own.
 		else if (tag == kRunTag) {
@@ -396,6 +412,7 @@ void CRecNRun::HandleDiff(const TJBox_PropertyDiff& iDiff) {
 }
 
 void CRecNRun::LoadKeptPattern(int iPattern, TJBox_Value iValue) {
+	ForgetSteps();
 	int length = static_cast<int>(JBox_GetStringLength(iValue));
 	if (length > CPattern::kMaxTextLength) {
 		length = CPattern::kMaxTextLength;
@@ -442,6 +459,7 @@ void CRecNRun::Render() {
 	UpdateSelection();
 	HandleRecordMessage();
 	const int pattern = SelectedPattern();
+	UpdateTake(pattern);
 	// Recording into an empty pattern gives it its length and quantisation.
 	if (fRunning && IsRecOn() && pattern >= 0 && IsEmpty(pattern)) {
 		SetPatternBars(pattern, fRecBars);
@@ -484,6 +502,11 @@ void CRecNRun::Render() {
 	if (fLiveInput.PatternToQuantise() >= 0) {
 		QuantisePattern(fLiveInput.PatternToQuantise(), pattern);
 	}
+	if (fUndoClicked || fLiveInput.UndoRequested()) {
+		Undo(pattern);
+	}
+	fUndoClicked = false;
+	UpdateTake(pattern);
 
 	// The controllers come before the notes, so that a key let go of as the
 	// pedal comes down is held. A bypassed player holds nothing.
@@ -532,12 +555,15 @@ void CRecNRun::CopyPattern(int iSource, int iDestination, int iSelected) {
 	if (iSource < 0 || iSource >= kPatternCount || iDestination < 0 || iDestination >= kPatternCount || iSource == iDestination) {
 		return;
 	}
+	fSteps.Remember(iDestination, StateOf(iDestination));
+	fTakeInto = -1;
 	BeforeReplacing(iDestination, iSelected);
 	fPatterns[iDestination].Load(fPatterns[iSource].Text(), fPatterns[iSource].TextLength());
 	const int length = fControllers.Encode(iSource, fControllerText[iDestination]);
 	fControllers.Load(iDestination, fControllerText[iDestination], length);
 	SetPatternBars(iDestination, fPatterns[iSource].Bars());
 	AfterReplacing(iDestination);
+	fSteps.ForgetIfUnchanged(StateOf(iDestination));
 }
 
 // Empties iPattern, notes and controllers, what is not yet kept included, in
@@ -546,10 +572,13 @@ void CRecNRun::ClearPattern(int iPattern, int iSelected) {
 	if (iPattern < 0 || iPattern >= kPatternCount) {
 		return;
 	}
+	fSteps.Remember(iPattern, StateOf(iPattern));
+	fTakeInto = -1;
 	BeforeReplacing(iPattern, iSelected);
 	fPatterns[iPattern].Clear();
 	fControllers.Clear(iPattern);
 	AfterReplacing(iPattern);
+	fSteps.ForgetIfUnchanged(StateOf(iPattern));
 }
 
 // Gives iPattern the quantisation of the last quantisation message, what is
@@ -566,11 +595,60 @@ void CRecNRun::QuantisePattern(int iPattern, int iSelected) {
 	if (quantisation == fPatterns[iPattern].Quantisation()) {
 		return;
 	}
+	fSteps.Remember(iPattern, StateOf(iPattern));
+	fTakeInto = -1;
 	if (iPattern == iSelected || iPattern == fPreviousPattern) {
 		fSounding.EndPatternNotes();
 	}
 	fPatterns[iPattern].SetQuantisation(quantisation);
 	AfterReplacing(iPattern);
+	fSteps.ForgetIfUnchanged(StateOf(iPattern));
+}
+
+CSteps::TState CRecNRun::StateOf(int iPattern) const {
+	return { fPatterns[iPattern].Text(), fPatterns[iPattern].TextLength(), fControllerText[iPattern], fControllerTextLength[iPattern] };
+}
+
+// A take begins when recording into a pattern starts. When recording ends,
+// the take stays CSteps' until another step or take comes, so that notes let
+// go of afterwards still belong to it.
+void CRecNRun::UpdateTake(int iSelected) {
+	const int into = fRunning && IsRecOn() && iSelected >= 0 ? iSelected : -1;
+	if (into == fTakeInto) {
+		return;
+	}
+	fTakeInto = into;
+	if (into >= 0) {
+		fSteps.BeginTake(into, StateOf(into));
+	}
+}
+
+// The pattern of the newest step becomes what it held before it, as a
+// duplicate message would make it: the notes it sounds end and it plays on
+// from the same place, and keys held while recording into it start their
+// notes afresh. Recording carries on as a new take (UpdateTake()).
+void CRecNRun::Undo(int iSelected) {
+	if (fSteps.Count() == 0) {
+		return;
+	}
+	// The take ends first, so that loading the pattern cannot make it a
+	// step in place of the one undone.
+	fSteps.EndTake();
+	const CSteps::TStep& step = fSteps.Newest();
+	const int pattern = step.fPattern;
+	BeforeReplacing(pattern, iSelected);
+	fPatterns[pattern].Load(step.fNotes, step.fNotesLength);
+	fControllers.Load(pattern, step.fControllers, step.fControllersLength);
+	ReconcileBars(pattern);
+	fSteps.DropNewest();
+	fTakeInto = -1;
+	AfterReplacing(pattern);
+	fUndoLitFrames = kUndoLitSeconds * fSampleRate;
+}
+
+void CRecNRun::ForgetSteps() {
+	fSteps.Forget();
+	fTakeInto = -1;
 }
 
 void CRecNRun::BeforeReplacing(int iPattern, int iSelected) {
@@ -855,6 +933,7 @@ void CRecNRun::MarkChanged(int iPattern, int iFromCharacter) {
 	for (int part = iFromCharacter / kPartSize; part <= last && part < kPartCount; ++part) {
 		fPartDirty[iPattern][part] = true;
 	}
+	fSteps.Changed(iPattern, StateOf(iPattern));
 }
 
 void CRecNRun::FlushOutput() {
@@ -1186,5 +1265,17 @@ void CRecNRun::UpdateLights() {
 	if (keepLightFrame != fKeepLightFrame) {
 		fKeepLightFrame = keepLightFrame;
 		JBox_StoreMOMPropertyAsNumber(fCustomProperties, kKeepLightFrameTag, keepLightFrame);
+	}
+
+	// UNDO is lit for a moment after each undo, unlit while there is a step
+	// to undo, and inactive otherwise.
+	int undoLightFrame = fSteps.Count() > 0 ? kButtonFrameUnlit : kButtonFrameInactive;
+	if (fUndoLitFrames > 0.0) {
+		undoLightFrame = kButtonFrameLit;
+		fUndoLitFrames -= kBatchFrames;
+	}
+	if (undoLightFrame != fUndoLightFrame) {
+		fUndoLightFrame = undoLightFrame;
+		JBox_StoreMOMPropertyAsNumber(fCustomProperties, kUndoLightFrameTag, undoLightFrame);
 	}
 }

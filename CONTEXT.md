@@ -31,15 +31,15 @@ What Launchnik sends on its control output to the **live inputs** just before ea
 _Avoid_: Interval message, bars message
 
 **Duplicate message**:
-What Launchnik sends on its control output to the **live inputs** when a duplicate copies one of its clips onto another of the same track, while that track's output A is in Launchnik's Rec'n'Run mode: a source and a destination **pattern**. At once, the device makes the destination an exact copy of the source, notes and **controllers**, everything recorded so far included, whether or not it is **kept**; what the destination held is gone. It does so whether the device is on, off or bypassed, **running** or not. If the destination is playing, the notes it sounds end and the copy plays on from the same place; if **REC** records into it, recording carries on on top of the copy, and keys still held start their notes afresh in it. The copy is not kept: **KEEP** flashes. Undoing the duplicate in Reason does not take the copy back; undoing the next **keep** does.
+What Launchnik sends on its control output to the **live inputs** when a duplicate copies one of its clips onto another of the same track, while that track's output A is in Launchnik's Rec'n'Run mode: a source and a destination **pattern**. At once, the device makes the destination an exact copy of the source, notes and **controllers**, everything recorded so far included, whether or not it is **kept**; what the destination held is gone. It does so whether the device is on, off or bypassed, **running** or not. If the destination is playing, the notes it sounds end and the copy plays on from the same place; if **REC** records into it, recording carries on on top of the copy, and keys still held start their notes afresh in it. The copy is not kept: **KEEP** flashes. Undoing the duplicate in Reason does not take the copy back; **UNDO** does, until it is kept, and undoing the next **keep** in Reason does.
 _Avoid_: Copy message, duplicate command
 
 **Clear message**:
-What Launchnik sends on its control output to the **live inputs** when its clear mode clears one of its clips, while that track's output A is in Launchnik's Rec'n'Run mode: a **pattern**. At once, the device empties it, notes and **controllers**, everything recorded so far included, whether or not it is **kept**. It does so whether the device is on, off or bypassed, **running** or not. If the pattern is playing, the notes it sounds end; if **REC** records into it, recording carries on into the empty pattern. **KEEP** flashes unless the kept pattern was empty already. Undoing the clear in Reason does not bring the notes back; undoing the next **keep** does.
+What Launchnik sends on its control output to the **live inputs** when its clear mode clears one of its clips, while that track's output A is in Launchnik's Rec'n'Run mode: a **pattern**. At once, the device empties it, notes and **controllers**, everything recorded so far included, whether or not it is **kept**. It does so whether the device is on, off or bypassed, **running** or not. If the pattern is playing, the notes it sounds end; if **REC** records into it, recording carries on into the empty pattern. **KEEP** flashes unless the kept pattern was empty already. Undoing the clear in Reason does not bring the notes back; **UNDO** does, until it is kept, and undoing the next **keep** in Reason does.
 _Avoid_: Erase message, delete message, clear command
 
 **Quantise message**:
-What Launchnik sends on its control output to the **live inputs** when its quantise mode picks one of its clips, alone or with its scene, while that track's output A is in Launchnik's Rec'n'Run mode: a **pattern**, just after the **quantisation** it is to get. At once, the device gives the pattern that quantisation, whether it is on, off or bypassed, **running** or not; the notes as recorded stay as they are, so a later quantise message can change it or turn it off again. **KEEP** flashes unless the quantisation is the one the pattern had. Undoing the quantise in Reason does not bring the old quantisation back; undoing the next **keep** does.
+What Launchnik sends on its control output to the **live inputs** when its quantise mode picks one of its clips, alone or with its scene, while that track's output A is in Launchnik's Rec'n'Run mode: a **pattern**, just after the **quantisation** it is to get. At once, the device gives the pattern that quantisation, whether it is on, off or bypassed, **running** or not; the notes as recorded stay as they are, so a later quantise message can change it or turn it off again. **KEEP** flashes unless the quantisation is the one the pattern had. Undoing the quantise in Reason does not bring the old quantisation back; **UNDO** does, until it is kept, and undoing the next **keep** in Reason does.
 _Avoid_: Quantise command, input quantise (nothing is quantised as it is recorded)
 
 **Quantisation**:
@@ -95,12 +95,28 @@ The player's on/off button. While it is off the device passes on the notes it re
 _Avoid_: Bypass, power
 
 **Keep**:
-To copy everything recorded so far, in all eight **patterns**, into the device's saved state, so that it is saved with the song and the **patch**. Every click on **KEEP**, **REC**, **RUN** or a pattern button keeps, unless nothing new was recorded; a click on **ON** does not, and neither can a control surface or Launchnik, so a take recorded through Launchnik is lost when the song is saved without a click on the panel. Each keep is one undo step, so undo takes back the last take, together with anything recorded since that is not yet kept.
+To copy everything recorded so far, in all eight **patterns**, into the device's saved state, so that it is saved with the song and the **patch**. Every click on **KEEP**, **REC**, **RUN** or a pattern button keeps, unless nothing new was recorded; a click on **ON** or **UNDO** does not, and neither can a control surface or Launchnik, so a **take** recorded through Launchnik is lost when the song is saved without a click on the panel. A keep forgets every **step**, so **UNDO** cannot take back what is kept. Each keep is one undo step in Reason, so Reason's undo takes back the last keep, together with anything recorded since that is not yet kept.
 _Avoid_: Save, commit
 
 **KEEP**:
 The button beside **RUN** that shows whether anything recorded is not yet **kept**, and keeps it when clicked. It flashes from the moment anything is recorded or copied by a **duplicate message**, or anything kept is erased by a **clear message** or moved by a **quantise message**, also while recording goes on, lit first and then changing every quarter of a second, whatever the transport does, and looks inactive while everything is kept. It works whether the device is on, off or bypassed. Every click that keeps, on KEEP or another button, stops the flashing, which starts again as soon as anything more is recorded. Not available to a control surface.
 _Avoid_: Save, commit
+
+**Take**:
+What one recording records into one **pattern**, notes and **controllers**: from the moment recording starts into the pattern until it stops, because **REC** goes off, Launchnik's **record message** says stop, the transport stops or another pattern is selected, in which case recording carries on as a new take there. All the passes of an overdub round the pattern are one take. A take is a **step** until it is **kept**.
+_Avoid_: Recording (that is what REC does), pass, overdub
+
+**Step**:
+One change of the **patterns** not yet **kept** that **UNDO** can take back: a **take**, or what a **duplicate message**, **clear message** or **quantise message** changed. The device remembers up to 16 steps, newest first; a seventeenth makes the oldest one impossible to undo, though it stays not kept until it is kept. Every **keep** forgets all steps, and so does undoing a keep in Reason, which drops whatever was not yet kept. Steps are not saved.
+_Avoid_: Undo step (that is Reason's), history entry, action
+
+**UNDO**:
+The button to the right of **KEEP** that undoes the newest **step**: the **patterns** become exactly what they were just before it, notes, **controllers**, **length** and **quantisation**, and the step is forgotten, so the next undo takes back the step before. Only what is not yet **kept** can be undone; kept data is Reason's undo's business. **KEEP** goes on flashing while anything is still not kept. Undoing a **take** that is still being recorded discards it so far, and recording carries on as a new take from that moment, with keys still held starting their notes afresh. If an undone pattern is playing, the notes it sounds end and it plays on from the same place. Besides a click, Launchnik's **undo message** undoes. Inactive while there is no step to undo, otherwise unlit, and lit for 200 milliseconds by every undo. It works whether the device is on, off or bypassed. A click on it keeps nothing. Like every click that reaches the device, it is a step of Reason's undo history, named Undo Recording, but undoing it in Reason takes nothing back, as an undo cannot be undone; redoing it undoes once more. Not available to a control surface.
+_Avoid_: Kill, revert, discard, Reason's undo
+
+**Undo message**:
+What Launchnik sends on its control output to the **live inputs** when the user double-clicks its clear button, or double-taps the clear button of a Launchpad, to the track of the most recent recording through Launchnik: the device does what a click on **UNDO** does, and does nothing if there is no **step** to undo.
+_Avoid_: Kill message, undo command
 
 **Display**:
 The green screen on the front panel that shows what the **selected pattern** holds at this moment, everything recorded so far included, whether or not it is **kept**, in **lanes**, across the whole pattern from its first beat, whatever its **length**. It follows recording as it happens, and duplicate, clear and quantise messages at once. While the device is **running**, the **playhead** moves across it. Without a selected pattern it is empty.
@@ -119,4 +135,4 @@ The device settings saved in a `.repatch` file and loaded with the patch browser
 
 ## Relationships
 
-- **Launchnik** selects the **selected pattern** through the **pattern input**, switches **REC** with **record messages**, passes on notes and **controllers** to be recorded through the **live inputs**, copies **patterns** with **duplicate messages**, erases them with **clear messages** and quantises them with **quantise messages**.
+- **Launchnik** selects the **selected pattern** through the **pattern input**, switches **REC** with **record messages**, passes on notes and **controllers** to be recorded through the **live inputs**, copies **patterns** with **duplicate messages**, erases them with **clear messages**, quantises them with **quantise messages** and takes back their newest **step** with **undo messages**.

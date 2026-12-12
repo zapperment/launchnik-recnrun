@@ -23,6 +23,7 @@ local notify = {
 	"/custom_properties/run",
 	"/custom_properties/rec",
 	"/custom_properties/pattern_clicks",
+	"/custom_properties/undo",
 }
 
 -- The kept patterns and their controllers: a change is a keep, an undo or a

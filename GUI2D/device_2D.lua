@@ -7,19 +7,21 @@ panel_type = "note_player"
 -- The pattern buttons are one film strip, frame 0 with none lit and frames 1
 -- to 8 with that one lit, with a transparent click area on top of each
 -- button. The buttons are 100 pixels apart.
-local PATTERN_LEFT = 2169
+local PATTERN_LEFT = 2243
 local PATTERN_TOP = 29
 local PATTERN_PITCH = 100
 
--- The REC, RUN and KEEP buttons are film strips with an inactive frame, each
--- with a transparent click area on top, 218 pixels apart. The patch browser,
--- these buttons, the pattern buttons and the logo are evenly spaced: 153 or
--- 154 pixels between what is drawn of them.
+-- The REC, RUN, KEEP and UNDO buttons are film strips with an inactive
+-- frame, each with a transparent click area on top, 218 pixels apart. The ON
+-- button with the patch browser, these buttons, the pattern buttons and the
+-- logo are evenly spaced: 79 or 80 pixels between what is drawn of them
+-- (the patch browser ends at 1226, the logo starts at 3131).
 local BUTTON_TOP = 25
 local BUTTON_PITCH = 218
-local REC_LEFT = 1368
+local REC_LEFT = 1297
 local RUN_LEFT = REC_LEFT + BUTTON_PITCH
 local KEEP_LEFT = RUN_LEFT + BUTTON_PITCH
+local UNDO_LEFT = KEEP_LEFT + BUTTON_PITCH
 
 -- The display sits below the top row, centred, with as much room above as
 -- below: the top row ends at 272 pixels, and what is drawn of the image
@@ -76,6 +78,14 @@ front = {
 	},
 	KeepClick = {
 		offset = { KEEP_LEFT + 10, BUTTON_TOP + 10 },
+		{ size = { 210, 215 } },
+	},
+	UndoLight = {
+		offset = { UNDO_LEFT, BUTTON_TOP },
+		{ path = "Button_Player_Undo_3frames", frames = 3 },
+	},
+	UndoClick = {
+		offset = { UNDO_LEFT + 10, BUTTON_TOP + 10 },
 		{ size = { 210, 215 } },
 	},
 	PatternLights = {
