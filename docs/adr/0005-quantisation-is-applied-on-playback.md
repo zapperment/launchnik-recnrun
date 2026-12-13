@@ -18,3 +18,4 @@ The quantisation is kept in the notes' text, as the length is ([0004](0004-a-pat
 - Patterns quantised before this keep their quantised timing, as nothing else of them was kept.
 - Rec'n'Run cannot follow Reason's global shuffle: no rack extension can read it.
 - The notes of a **take** going on are played, and shown, as they were played until it ends, since hearing them quantised while still recording doubles notes played early; the display learns where the take's notes begin from its length string ([launchnik-recnrun#33](https://github.com/zapperment/launchnik-recnrun/issues/33)). Sustain presses recorded into a quantised pattern are quantised at once.
+- Baked notes are exempt from the quantisation ([0007](0007-baked-notes-are-the-first-notes-of-a-pattern.md)).

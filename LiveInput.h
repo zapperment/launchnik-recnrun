@@ -56,6 +56,9 @@ public:
 	// Launchnik's undo message (see Launchnik's ADR 0020): 0 for none, 1 to
 	// undo, followed by 0.
 	static const int kUndoNumber = 108;
+	// Launchnik's bake message (see Launchnik's ADR 0022): 0 for none, 1..8
+	// for the pattern to bake, followed by 0.
+	static const int kBakeNumber = 109;
 	static const int kDefaultBars = 4;
 	static const int kNumberChannel = 0;
 	static const int kValueChannel = 1;
@@ -93,6 +96,9 @@ public:
 	int PatternToQuantise() const { return fPatternToQuantise; }
 	// Whether the undo message of the last batch asks to undo.
 	bool UndoRequested() const { return fUndoRequested; }
+	// The pattern, 0..7, that the bake message of the last batch asks to
+	// bake, or -1 if there was none.
+	int PatternToBake() const { return fPatternToBake; }
 	// The length the last length message brought, in bars; four bars until
 	// one arrives, and once the control input is unplugged.
 	int RecordBars() const { return fRecordBars; }
@@ -142,6 +148,8 @@ private:
 	int fPatternToQuantise;
 	int fUndoValue;
 	bool fUndoRequested;
+	int fBakeValue;
+	int fPatternToBake;
 	int fRecordBars;
 	int fQuantisationValue;
 };

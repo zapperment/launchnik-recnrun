@@ -104,6 +104,7 @@ private:
 	void CopyPattern(int iSource, int iDestination, int iSelected);
 	void ClearPattern(int iPattern, int iSelected);
 	void QuantisePattern(int iPattern, int iSelected);
+	void BakePattern(int iPattern);
 	void EndTakes(int iSelected);
 	void CatchUpMovedNotes(int iPattern, int iFirst);
 	// What copying onto a pattern and clearing it have in common: before,

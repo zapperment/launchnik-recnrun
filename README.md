@@ -40,7 +40,7 @@ What Launchnik records is kept, like anything else recorded, only with the next 
 
 ## Undoing a take
 
-Messed up a take? Click UNDO, right of KEEP, and it is gone, with nothing else: what you recorded before and anything kept stay. Each click takes back one more step, newest first: a take, which is everything recorded into one pattern from the moment recording starts into it until it stops (all passes of an overdub are one take), or what a duplicate, clear or quantise from Launchnik changed. Up to 16 steps can be taken back, but only those not yet kept; KEEP goes on flashing while anything is still not kept. UNDO is lit for a moment by each undo, and looks inactive while there is nothing to undo.
+Messed up a take? Click UNDO, right of KEEP, and it is gone, with nothing else: what you recorded before and anything kept stay. Each click takes back one more step, newest first: a take, which is everything recorded into one pattern from the moment recording starts into it until it stops (all passes of an overdub are one take), or what a duplicate, clear, quantise or bake from Launchnik changed. Up to 16 steps can be taken back, but only those not yet kept; KEEP goes on flashing while anything is still not kept. UNDO is lit for a moment by each undo, and looks inactive while there is nothing to undo.
 
 From Launchnik, double-click its CLEAR button, or double-tap Clear on a Launchpad: Launchnik tells the Rec'n'Run of the track it last recorded through to undo, as if you clicked UNDO. Undoing while recording discards the take so far, and recording carries on as a new take.
 
@@ -69,6 +69,12 @@ You set the quantisation from Launchnik: in its setup mode, its QUANTISE button 
 Rec'n'Run changes the quantisation at once, whether it is on, off or bypassed, running or not. If the pattern is playing, its notes end and it plays on from the same place; if REC records into it, recording carries on.
 
 KEEP flashes if the quantisation changed, so click it before you save the song. Undoing the quantise in Reason does not bring the old quantisation back; undoing the keep after it does. Rec'n'Run does not follow Reason's global shuffle, which rack extensions cannot read.
+
+### Baking
+
+To record an overdub with a different quantisation, bake the pattern first: double-click Launchnik's QUANTISE button, or double-tap the quantise button of your Launchpad. Rec'n'Run then bakes the pattern of the clip you last recorded into through Launchnik: every note recorded so far stays where its quantisation plays it, whatever the quantisation becomes afterwards. The quantisation itself stays, for the notes you record next. Record a kick drum quantised to 1/4, bake it, set Launchnik's quantisation to 1/8 and record the hi-hats: they are quantised to 1/8, the kick drum stays on the crotchets.
+
+Baking changes nothing you hear, and cannot be turned back except with UNDO, until the pattern is kept. Notes of a recording still going on are not baked, and neither are presses of the sustain pedal, which go on following the quantisation. Baking a pattern without quantisation does nothing.
 
 Patterns kept by earlier versions of Rec'n'Run open unquantised; those that were quantised then keep the timing they were quantised to.
 

@@ -508,6 +508,9 @@ void CRecNRun::Render() {
 	if (fLiveInput.PatternToQuantise() >= 0) {
 		QuantisePattern(fLiveInput.PatternToQuantise(), pattern);
 	}
+	if (fLiveInput.PatternToBake() >= 0) {
+		BakePattern(fLiveInput.PatternToBake());
+	}
 	if (fUndoClicked || fLiveInput.UndoRequested()) {
 		Undo(pattern);
 	}
@@ -611,6 +614,24 @@ void CRecNRun::QuantisePattern(int iPattern, int iSelected) {
 		fSounding.EndPatternNotes();
 	}
 	fPatterns[iPattern].SetQuantisation(quantisation);
+	AfterReplacing(iPattern);
+	fSteps.ForgetIfUnchanged(StateOf(iPattern));
+}
+
+// Bakes iPattern's notes (launchnik#72): they are kept where its
+// quantisation plays them, and no quantisation moves them any more; the
+// quantisation stays, for notes recorded afterwards. Notes of a take going
+// on are not baked, and neither are presses of the sustain pedal, which go
+// on following the quantisation. What is heard does not change, so the
+// notes it sounds go on. A step of its own, which UNDO takes back; nothing
+// at all while the pattern has no quantisation or nothing to bake.
+void CRecNRun::BakePattern(int iPattern) {
+	if (iPattern < 0 || iPattern >= kPatternCount || !fPatterns[iPattern].CanBake()) {
+		return;
+	}
+	fSteps.Remember(iPattern, StateOf(iPattern));
+	fTakeInto = -1;
+	fPatterns[iPattern].Bake();
 	AfterReplacing(iPattern);
 	fSteps.ForgetIfUnchanged(StateOf(iPattern));
 }
