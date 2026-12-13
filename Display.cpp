@@ -48,8 +48,9 @@ TQuantisation ReadQuantisation(const char iNotes[], int iLength) {
 }
 
 // Calls iVisit for each note of a text that can be read, where it is played
-// in a pattern iPatternLength ticks long: as its quantisation puts it, those
-// of a take going on, from the iTakeFrom-th on, as they were played.
+// in a pattern iPatternLength ticks long: as its quantisation puts it, the
+// baked ones and those of a take going on, from the iTakeFrom-th on, where
+// they are.
 template <typename TVisit>
 void ForEachNote(const char iNotes[], int iLength, int iPatternLength, int iTakeFrom, TVisit iVisit) {
 	CPattern::TTextInfo info;
@@ -61,7 +62,7 @@ void ForEachNote(const char iNotes[], int iLength, int iPatternLength, int iTake
 	for (int at = info.fFirstNoteAt; at + CPattern::kNoteTextLength <= iLength; at += CPattern::kNoteTextLength, ++index) {
 		TRecordedNote note;
 		if (CPattern::ReadNote(iNotes + at, info, note)) {
-			const bool asPlayed = iTakeFrom >= 0 && index >= iTakeFrom;
+			const bool asPlayed = index < info.fBaked || (iTakeFrom >= 0 && index >= iTakeFrom);
 			iVisit(CPattern::PlayedNote(note, asPlayed ? TQuantisation() : info.fQuantisation, iPatternLength, barLength));
 		}
 	}

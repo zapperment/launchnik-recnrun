@@ -216,7 +216,7 @@ void TestTheTextCarriesTheQuantisation() {
 	CPattern pattern;
 	pattern.Add(Note(100, 1000, 60, 90));
 	pattern.SetQuantisation(Grid(TQuantisation::kGrid8th, true, 0));
-	CHECK(pattern.Text()[0] == '3');
+	CHECK(pattern.Text()[0] == '4');
 	CHECK(pattern.Text()[2] == kDigits[TQuantisation::kGrid8th + 6]);
 	CHECK(pattern.Text()[3] == kDigits[0]);
 	CPattern loaded;
@@ -329,7 +329,7 @@ void TestTheTextCarriesTheLength() {
 	CPattern pattern;
 	pattern.SetBars(2);
 	pattern.Add(Note(100, 1000, 60, 90));
-	CHECK(pattern.Text()[0] == '3');
+	CHECK(pattern.Text()[0] == '4');
 	CHECK(pattern.Text()[1] == kDigits[2]);
 	CHECK(pattern.TextLength() == CPattern::kHeaderLength + CPattern::kNoteTextLength);
 	CPattern loaded;
@@ -372,7 +372,7 @@ void TestAnOldTextIsFourBarsLong() {
 	CHECK(IsNote(pattern.Note(0), 100, 1000, 60, 90));
 	CHECK(IsNote(pattern.Note(1), (1 << 22) - 1, 2000, 61, 127));
 	// Kept again, it is of the new version.
-	CHECK(pattern.Text()[0] == '3');
+	CHECK(pattern.Text()[0] == '4');
 
 	CPattern::TTextInfo info;
 	CHECK(CPattern::ReadInfo(text, length, info));
@@ -430,6 +430,124 @@ void TestATextOfAnUnknownLengthGivesAnEmptyPattern() {
 	CHECK(pattern.NoteCount() == 0);
 }
 
+void TestBakingKeepsTheNotesWhereTheyArePlayed() {
+	CPattern pattern;
+	pattern.Add(Note(100, 1000, 60, 90));
+	pattern.Add(Note(kSemiquaver + 100, 1000, 61, 90));
+	pattern.Add(Note(kSemiquaver * 2 - 100, 500, 62, 70));
+	pattern.Add(Note(kSemiquaver * 2 + 200, 900, 62, 100));
+	// Nothing to bake without a quantisation.
+	CHECK(!pattern.CanBake());
+	CHECK(!pattern.Bake());
+	CHECK(pattern.BakedCount() == 0);
+	// 75%: the second semiquaver half a semiquaver later.
+	const TQuantisation shuffled = Grid(TQuantisation::kGrid16th, false, 6);
+	pattern.SetQuantisation(shuffled);
+	CHECK(pattern.Bake());
+	// The two of the same pitch on the same semiquaver are one.
+	CHECK(pattern.NoteCount() == 3);
+	CHECK(pattern.BakedCount() == 3);
+	CHECK(IsNote(pattern.Note(0), 0, 1000, 60, 90));
+	CHECK(IsNote(pattern.Note(1), kSemiquaver + kSemiquaver / 2, 1000, 61, 90));
+	CHECK(IsNote(pattern.Note(2), kSemiquaver * 2, 900, 62, 100));
+	// What is heard does not change, and the quantisation stays.
+	CHECK(pattern.PlayedCount() == 3);
+	CHECK(IsNote(pattern.Played(1), kSemiquaver + kSemiquaver / 2, 1000, 61, 90));
+	CHECK(pattern.Quantisation() == shuffled);
+	// Baked again, nothing is left to bake.
+	CHECK(!pattern.CanBake());
+	CHECK(!pattern.Bake());
+}
+
+void TestBakedNotesStayWhereTheyAreWhateverTheQuantisation() {
+	CPattern pattern;
+	pattern.Add(Note(kSemiquaver + 100, 1000, 61, 90));
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid16th, false, 6));
+	pattern.Bake();
+	// Quantised again, a 75% shuffle would move it on by another step.
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid16th, false, 6));
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid8th));
+	CHECK(pattern.Played(0).fStart == kSemiquaver + kSemiquaver / 2);
+	pattern.SetQuantisation(TQuantisation());
+	CHECK(pattern.Played(0).fStart == kSemiquaver + kSemiquaver / 2);
+	// A note recorded afterwards follows the quantisation.
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid8th));
+	pattern.Add(Note(kSemiquaver * 5 + 100, 1000, 42, 90));
+	CHECK(pattern.PlayedCount() == 2);
+	CHECK(pattern.Played(1).fStart == kSemiquaver * 6);
+	CHECK(pattern.Played(0).fStart == kSemiquaver + kSemiquaver / 2);
+	// One of the same pitch that lands on a baked note is taken into it, and
+	// baking it leaves the baked note alone otherwise.
+	pattern.Add(Note(kSemiquaver + 300, 2000, 61, 120));
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid16th, false, 6));
+	CHECK(pattern.PlayedCount() == 2);
+	CHECK(IsNote(pattern.Played(0), kSemiquaver + kSemiquaver / 2, 2000, 61, 120));
+	CHECK(pattern.Bake());
+	CHECK(pattern.NoteCount() == 2);
+	CHECK(pattern.BakedCount() == 2);
+	CHECK(IsNote(pattern.Note(0), kSemiquaver + kSemiquaver / 2, 2000, 61, 120));
+	CHECK(IsNote(pattern.Note(1), kSemiquaver * 5 + kSemiquaver / 2, 1000, 42, 90));
+}
+
+void TestBakingDuringATakeLeavesTheTakesNotes() {
+	CPattern pattern;
+	pattern.Add(Note(100, 1000, 60, 90));
+	pattern.SetQuantisation(kSixteenths);
+	pattern.BeginTake();
+	pattern.Add(Note(kSemiquaver * 3 + 100, 1000, 64, 90));
+	CHECK(pattern.Bake());
+	CHECK(pattern.BakedCount() == 1);
+	CHECK(pattern.TakeFrom() == 1);
+	CHECK(IsNote(pattern.Note(0), 0, 1000, 60, 90));
+	CHECK(IsNote(pattern.Note(1), kSemiquaver * 3 + 100, 1000, 64, 90));
+	CHECK(pattern.Played(1).fStart == kSemiquaver * 3 + 100);
+	// Only the take's notes are left, which cannot be baked yet.
+	CHECK(!pattern.CanBake());
+	// Once the take ends, they are quantised, and can be baked.
+	pattern.EndTake();
+	CHECK(pattern.Played(1).fStart == kSemiquaver * 3);
+	CHECK(pattern.Bake());
+	CHECK(pattern.BakedCount() == 2);
+	CHECK(IsNote(pattern.Note(1), kSemiquaver * 3, 1000, 64, 90));
+}
+
+void TestBakedNotesAreKeptInTheText() {
+	CPattern pattern;
+	pattern.Add(Note(100, 1000, 60, 90));
+	pattern.SetQuantisation(kSixteenths);
+	pattern.Bake();
+	pattern.Add(Note(kSemiquaver * 3 + 100, 1000, 64, 90));
+	CHECK(pattern.Text()[4] == kDigits[0]);
+	CHECK(pattern.Text()[5] == kDigits[1]);
+	CPattern::TTextInfo info;
+	CHECK(CPattern::ReadInfo(pattern.Text(), pattern.TextLength(), info));
+	CHECK(info.fBaked == 1);
+	CPattern loaded;
+	loaded.Load(pattern.Text(), pattern.TextLength());
+	CHECK(SameText(loaded, pattern));
+	CHECK(loaded.BakedCount() == 1);
+	loaded.SetQuantisation(Grid(TQuantisation::kGridHalf));
+	CHECK(loaded.Played(0).fStart == 0);
+	CHECK(loaded.Played(1).fStart == 0);
+	// Clearing forgets them.
+	loaded.Clear();
+	CHECK(loaded.BakedCount() == 0);
+	// A version "3" text has none baked.
+	CHECK(CPattern::ReadInfo("3EAA", 4, info));
+	CHECK(info.fBaked == 0 && info.fFirstNoteAt == 4);
+	CHECK(!CPattern::ReadInfo("4EAA", 4, info));
+	CHECK(!CPattern::ReadInfo("4EAA!A", 6, info));
+	// More baked than there are notes counts as all of them.
+	char text[64];
+	for (int i = 0; i < pattern.TextLength(); ++i) {
+		text[i] = pattern.Text()[i];
+	}
+	text[5] = kDigits[9];
+	loaded.Load(text, pattern.TextLength());
+	CHECK(loaded.BakedCount() == 2);
+	CHECK(loaded.Text()[5] == kDigits[2]);
+}
+
 } // namespace
 
 int main() {
@@ -459,6 +577,10 @@ int main() {
 	TestSixteenBarsOfSixteenTwoFit();
 	TestATextIsReadWithoutAPattern();
 	TestATextOfAnUnknownLengthGivesAnEmptyPattern();
+	TestBakingKeepsTheNotesWhereTheyArePlayed();
+	TestBakedNotesStayWhereTheyAreWhateverTheQuantisation();
+	TestBakingDuringATakeLeavesTheTakesNotes();
+	TestBakedNotesAreKeptInTheText();
 
 	return ReportChecks("Pattern");
 }

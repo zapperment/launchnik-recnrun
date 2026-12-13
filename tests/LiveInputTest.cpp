@@ -374,6 +374,40 @@ void TestUndoMessagesArrive() {
 	CHECK(!NextUndo(sender, input));
 }
 
+int NextBake(CSender& ioSender, CLiveInput& ioInput) {
+	for (int i = 0; i < 4; ++i) {
+		ioSender.Send(ioInput);
+		if (ioInput.PatternToBake() >= 0) {
+			return ioInput.PatternToBake();
+		}
+	}
+	return -1;
+}
+
+void TestBakeMessagesArrive() {
+	CSender sender;
+	CLiveInput input;
+	TReceived received;
+	Connect(sender, input, received);
+	// The pattern to bake: pattern 5.
+	sender.Controller(CLiveInput::kBakeNumber, 5);
+	CHECK(NextBake(sender, input) == 4);
+	CHECK(input.PatternToQuantise() == -1);
+	CHECK(!input.UndoRequested());
+	CHECK(input.ControllerChangeCount() == 0);
+	// Asked for once only; followed by 0, the same bake arrives again.
+	CHECK(NextBake(sender, input) == -1);
+	sender.Controller(CLiveInput::kBakeNumber, 0);
+	CHECK(NextBake(sender, input) == -1);
+	sender.Controller(CLiveInput::kBakeNumber, 5);
+	CHECK(NextBake(sender, input) == 4);
+	// Other values ask for nothing.
+	sender.Controller(CLiveInput::kBakeNumber, 0);
+	sender.Send(input);
+	sender.Controller(CLiveInput::kBakeNumber, 9);
+	CHECK(NextBake(sender, input) == -1);
+}
+
 int NextQuantise(CSender& ioSender, CLiveInput& ioInput) {
 	for (int i = 0; i < 4; ++i) {
 		ioSender.Send(ioInput);
@@ -491,6 +525,7 @@ int main() {
 	TestPedalsArrive();
 	TestDuplicateMessagesArrive();
 	TestClearMessagesArrive();
+	TestBakeMessagesArrive();
 	TestUndoMessagesArrive();
 	TestQuantiseMessagesArrive();
 	TestQuantisationMessagesArrive();

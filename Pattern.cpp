@@ -2,7 +2,8 @@
 
 namespace {
 
-const char kFormatVersion = '3';
+const char kFormatVersion = '4';
+const char kUnbakedFormatVersion = '3';
 const char kUnquantisedFormatVersion = '2';
 const char kOldFormatVersion = '1';
 
@@ -69,19 +70,21 @@ bool CPattern::ReadInfo(const char iText[], int iLength, TTextInfo& oInfo) {
 		return false;
 	}
 	oInfo.fVersion = iText[0];
+	oInfo.fQuantisation = TQuantisation();
+	oInfo.fBaked = 0;
 	if (iText[0] == kOldFormatVersion) {
 		oInfo.fBars = kDefaultBars;
 		oInfo.fFirstNoteAt = 1;
 		return true;
 	}
-	if ((iText[0] != kFormatVersion && iText[0] != kUnquantisedFormatVersion) || iLength < 2 || !IsBars(DigitValue(iText[1]))) {
+	if ((iText[0] != kFormatVersion && iText[0] != kUnbakedFormatVersion && iText[0] != kUnquantisedFormatVersion) || iLength < 2 || !IsBars(DigitValue(iText[1]))) {
 		return false;
 	}
 	oInfo.fBars = DigitValue(iText[1]);
-	oInfo.fQuantisation = TQuantisation();
 	oInfo.fFirstNoteAt = 2;
-	if (iText[0] == kFormatVersion) {
-		if (iLength < kHeaderLength) {
+	if (iText[0] == kFormatVersion || iText[0] == kUnbakedFormatVersion) {
+		const int headerLength = iText[0] == kFormatVersion ? kHeaderLength : 4;
+		if (iLength < headerLength) {
 			return false;
 		}
 		const int grid = DigitValue(iText[2]);
@@ -94,7 +97,15 @@ bool CPattern::ReadInfo(const char iText[], int iLength, TTextInfo& oInfo) {
 			oInfo.fQuantisation.fTriplets = grid > 6;
 			oInfo.fQuantisation.fShuffle = shuffle;
 		}
-		oInfo.fFirstNoteAt = kHeaderLength;
+		if (iText[0] == kFormatVersion) {
+			const int high = DigitValue(iText[4]);
+			const int low = DigitValue(iText[5]);
+			if (high < 0 || low < 0) {
+				return false;
+			}
+			oInfo.fBaked = high * 64 + low;
+		}
+		oInfo.fFirstNoteAt = headerLength;
 	}
 	return true;
 }
@@ -112,10 +123,34 @@ void CPattern::SetBars(int iBars) {
 	UpdatePlayed();
 }
 
+namespace {
+
+// Two notes of the same pitch that start at the same place are one, with the
+// higher velocity and the longer length: whether ioNotes, iCount of them,
+// holds one that takes iNote in.
+bool MergeInto(TRecordedNote ioNotes[], int iCount, const TRecordedNote& iNote) {
+	for (int i = 0; i < iCount; ++i) {
+		TRecordedNote& other = ioNotes[i];
+		if (other.fNoteNumber == iNote.fNoteNumber && other.fStart == iNote.fStart) {
+			if (iNote.fVelocity > other.fVelocity) {
+				other.fVelocity = iNote.fVelocity;
+			}
+			if (iNote.fLength > other.fLength) {
+				other.fLength = iNote.fLength;
+			}
+			return true;
+		}
+	}
+	return false;
+}
+
+}
+
 void CPattern::Clear() {
 	if (fTakeFrom >= 0) {
 		fTakeFrom = 0;
 	}
+	fBaked = 0;
 	fNoteCount = 0;
 	fTextLength = 0;
 	fText[0] = 0;
@@ -154,7 +189,7 @@ TRecordedNote CPattern::PlayedNote(const TRecordedNote& iNote, const TQuantisati
 
 int CPattern::MovedInto(int iFirst, TJBox_Int32 iFrom, TJBox_Int32 iTo, TRecordedNote oNotes[]) const {
 	int count = 0;
-	for (int i = iFirst < 0 ? 0 : iFirst; i < fNoteCount; ++i) {
+	for (int i = iFirst < fBaked ? fBaked : iFirst; i < fNoteCount; ++i) {
 		const TRecordedNote& recorded = fNotes[i];
 		if (recorded.fStart >= iFrom && recorded.fStart < iTo) {
 			continue;
@@ -163,21 +198,7 @@ int CPattern::MovedInto(int iFirst, TJBox_Int32 iFrom, TJBox_Int32 iTo, TRecorde
 		if (note.fStart < iFrom || note.fStart >= iTo) {
 			continue;
 		}
-		bool merged = false;
-		for (int j = 0; j < count; ++j) {
-			TRecordedNote& other = oNotes[j];
-			if (other.fNoteNumber == note.fNoteNumber && other.fStart == note.fStart) {
-				if (note.fVelocity > other.fVelocity) {
-					other.fVelocity = note.fVelocity;
-				}
-				if (note.fLength > other.fLength) {
-					other.fLength = note.fLength;
-				}
-				merged = true;
-				break;
-			}
-		}
-		if (!merged) {
+		if (!MergeInto(oNotes, count, note)) {
 			oNotes[count++] = note;
 		}
 	}
@@ -187,7 +208,7 @@ int CPattern::MovedInto(int iFirst, TJBox_Int32 iFrom, TJBox_Int32 iTo, TRecorde
 void CPattern::UpdatePlayed() {
 	fPlayedCount = 0;
 	for (int i = 0; i < fNoteCount; ++i) {
-		AddPlayed(fNotes[i], fTakeFrom >= 0 && i >= fTakeFrom);
+		AddPlayed(fNotes[i], i < fBaked || (fTakeFrom >= 0 && i >= fTakeFrom));
 	}
 }
 
@@ -196,19 +217,8 @@ void CPattern::AddPlayed(const TRecordedNote& iNote, bool iAsPlayed) {
 	const TRecordedNote note = PlayedNote(iNote, quantisation, Length(), fBarLength);
 	// While quantised, a note of the same pitch that starts at the same place
 	// already takes this one in.
-	if (quantisation.IsOn()) {
-		for (int i = 0; i < fPlayedCount; ++i) {
-			TRecordedNote& other = fPlayed[i];
-			if (other.fNoteNumber == note.fNoteNumber && other.fStart == note.fStart) {
-				if (note.fVelocity > other.fVelocity) {
-					other.fVelocity = note.fVelocity;
-				}
-				if (note.fLength > other.fLength) {
-					other.fLength = note.fLength;
-				}
-				return;
-			}
-		}
+	if (quantisation.IsOn() && MergeInto(fPlayed, fPlayedCount, note)) {
+		return;
 	}
 	fPlayed[fPlayedCount] = note;
 	++fPlayedCount;
@@ -223,11 +233,18 @@ void CPattern::Load(const char iText[], int iLength) {
 	if (ReadInfo(iText, iLength, info)) {
 		fBars = info.fBars;
 		fQuantisation = info.fQuantisation;
+		// Set first, so that the baked notes are played where they are as
+		// they are added.
+		fBaked = info.fBaked;
 		for (int at = info.fFirstNoteAt; at + kNoteTextLength <= iLength; at += kNoteTextLength) {
 			TRecordedNote note;
 			if (DecodeNote(iText + at, info.fVersion, note)) {
 				Add(note);
 			}
+		}
+		if (fBaked > fNoteCount) {
+			fBaked = fNoteCount;
+			Encode();
 		}
 	}
 	if (taking) {
@@ -248,6 +265,52 @@ int CPattern::EndTake() {
 	return from;
 }
 
+bool CPattern::CanBake() const {
+	return fQuantisation.IsOn() && fBaked < (fTakeFrom >= 0 ? fTakeFrom : fNoteCount);
+}
+
+bool CPattern::Bake() {
+	if (!CanBake()) {
+		return false;
+	}
+	const bool taking = fTakeFrom >= 0;
+	fBaked = BakeNotes(fBaked, taking ? fTakeFrom : fNoteCount, fQuantisation);
+	if (taking) {
+		fTakeFrom = fBaked;
+	}
+	Encode();
+	UpdatePlayed();
+	return true;
+}
+
+// The notes from the iFrom-th up to the iTo-th become what iQuantisation
+// plays, those that fall together with an earlier one, baked or one of them,
+// merged into it; the others stay as they are. Returns where the notes from
+// the iTo-th on now begin. fPlayed serves as scratch, so UpdatePlayed() must
+// follow.
+int CPattern::BakeNotes(int iFrom, int iTo, const TQuantisation& iQuantisation) {
+	int count = 0;
+	for (int i = 0; i < iFrom; ++i) {
+		fPlayed[count++] = fNotes[i];
+	}
+	for (int i = iFrom; i < iTo; ++i) {
+		const TRecordedNote note = PlayedNote(fNotes[i], iQuantisation, Length(), fBarLength);
+		if (!MergeInto(fPlayed, count, note)) {
+			fPlayed[count++] = note;
+		}
+	}
+	const int to = count;
+	for (int i = iTo; i < fNoteCount; ++i) {
+		fPlayed[count++] = fNotes[i];
+	}
+	for (int i = 0; i < count; ++i) {
+		fNotes[i] = fPlayed[i];
+	}
+	fNoteCount = count;
+	fPlayedCount = 0;
+	return to;
+}
+
 bool CPattern::Add(const TRecordedNote& iNote) {
 	if (IsFull() || iNote.fStart < 0 || iNote.fStart > kMaxPosition || iNote.fLength <= 0 ||
 		iNote.fLength > kMaxPosition || iNote.fNoteNumber > 127 || iNote.fVelocity == 0 || iNote.fVelocity > 127) {
@@ -255,7 +318,7 @@ bool CPattern::Add(const TRecordedNote& iNote) {
 	}
 	fNotes[fNoteCount] = iNote;
 	++fNoteCount;
-	AddPlayed(iNote, fTakeFrom >= 0);
+	AddPlayed(iNote, fTakeFrom >= 0 || fNoteCount <= fBaked);
 	if (fTextLength == 0) {
 		EncodeHeader();
 	}
@@ -286,6 +349,8 @@ void CPattern::EncodeHeader() {
 	fText[1] = kDigits[fBars];
 	fText[2] = kDigits[grid];
 	fText[3] = kDigits[shuffle];
+	fText[4] = kDigits[(fBaked >> 6) & 63];
+	fText[5] = kDigits[fBaked & 63];
 	fTextLength = kHeaderLength;
 }
 

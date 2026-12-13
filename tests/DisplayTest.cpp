@@ -204,6 +204,29 @@ void TestATakesNotesArePaintedWhereTheyWerePlayed() {
 	CHECK(after.HasRect(300.0f + 2389.0f / 2.0f, lanes[1].fTop, 305.0f + 2389.0f / 2.0f, lanes[1].fBottom));
 }
 
+void TestBakedNotesArePaintedWhereTheyAre() {
+	CPattern pattern;
+	pattern.Add(Note(kLength / 4 + 100, kLength / 8, 60, 127));
+	TQuantisation quarters;
+	quarters.fGrid = TQuantisation::kGridQuarter;
+	pattern.SetQuantisation(quarters);
+	pattern.Bake();
+	// Bars with a 75% shuffle would move it on by half a bar.
+	TQuantisation bars;
+	bars.fGrid = TQuantisation::kGridBar;
+	bars.fShuffle = 6;
+	pattern.SetQuantisation(bars);
+	bool shown[CDisplay::kLaneCount] = {};
+	shown[CDisplay::kNotesLane] = true;
+	shown[CDisplay::kVelocityLane] = true;
+	CDisplay::TLane lanes[CDisplay::kLaneCount];
+	CDisplay::Arrange(shown, 0.0f, 1383.0f, lanes);
+	CRecorder recorder;
+	CDisplay::Paint(pattern.Text(), pattern.TextLength(), "", 0, kLength, kArea, recorder);
+	CHECK(recorder.HasRect(300.0f + 2389.0f / 4.0f, lanes[1].fTop, 305.0f + 2389.0f / 4.0f, lanes[1].fBottom));
+	CHECK(!recorder.HasRect(300.0f + 2389.0f * 3.0f / 8.0f, lanes[1].fTop, 305.0f + 2389.0f * 3.0f / 8.0f, lanes[1].fBottom));
+}
+
 void TestNotesBeyondThePatternAreLeftOut() {
 	CPattern pattern;
 	pattern.Add(Note(kLength, 100, 60, 100));
@@ -371,6 +394,7 @@ int main() {
 	TestNotesPaintAPianoRollAndVelocityBars();
 	TestNotesArePaintedWhereTheirQuantisationPlaysThem();
 	TestATakesNotesArePaintedWhereTheyWerePlayed();
+	TestBakedNotesArePaintedWhereTheyAre();
 	TestNotesBeyondThePatternAreLeftOut();
 	TestControllersPaintGraphsAndBlocks();
 	TestASwitchStaysOnUntilItGoesOff();

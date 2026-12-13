@@ -15,12 +15,14 @@ struct TRecordedNote {
 // A pattern as the realtime code holds it: its notes in the order they were
 // recorded, as they were played, its quantisation, and the same as text,
 // which is how the pattern is kept. It also holds its notes as they are
-// played back, quantised (see docs/adr/0005), except those of the take
-// going on.
+// played back, quantised (see docs/adr/0005), except the baked ones, which
+// are played where they are (docs/adr/0007), and those of the take going
+// on.
 //
 // The text is empty for a pattern without notes. Otherwise it is the format
-// version "3", the pattern's length in bars as one character, its
-// quantisation in two (the grid, plus 6 for triplets; the shuffle), and ten
+// version "4", the pattern's length in bars as one character, its
+// quantisation in two (the grid, plus 6 for triplets; the shuffle), how many
+// of its first notes are baked in two (most significant first), and ten
 // characters per note, each carrying six bits (A-Z, a-z, 0-9, "-", "_"), most
 // significant first, of
 //   start (23 bits) | length (23 bits) | note number (7 bits) | velocity (7 bits)
@@ -28,11 +30,12 @@ struct TRecordedNote {
 // is always the start of a later one (docs/adr/0004). Version "2" had no
 // quantisation, and version "1" no length either, so its patterns are four
 // bars long, and 22 bits for start and length, with two unused bits on top.
+// Version "3" had no baked notes, and a header of four characters.
 class CPattern {
 public:
 	static const int kMaxNotes = 1000;
 	static const int kNoteTextLength = 10;
-	static const int kHeaderLength = 4;
+	static const int kHeaderLength = 6;
 	static const int kMaxTextLength = kHeaderLength + kMaxNotes * kNoteTextLength;
 	// The largest start or length the text can carry, a little more than 16
 	// bars of 16/2.
@@ -95,6 +98,17 @@ public:
 	int EndTake();
 	int TakeFrom() const { return fTakeFrom; }
 
+	// Bakes the notes (launchnik#72): every note not yet baked, except those
+	// of a take going on, is rewritten where the quantisation plays it, two
+	// of the same pitch on the same place as one, and is played where it is
+	// from then on, whatever the quantisation. The quantisation stays, for
+	// the notes recorded afterwards. Returns false, changing nothing, while
+	// the quantisation is off or there is nothing to bake.
+	bool Bake();
+	bool CanBake() const;
+	// How many notes are baked: always the first ones.
+	int BakedCount() const { return fBaked; }
+
 	bool IsFull() const { return fNoteCount >= kMaxNotes; }
 	int NoteCount() const { return fNoteCount; }
 	const TRecordedNote& Note(int iIndex) const { return fNotes[iIndex]; }
@@ -112,6 +126,7 @@ public:
 		char fVersion;
 		int fBars;
 		TQuantisation fQuantisation;
+		int fBaked;
 		int fFirstNoteAt;
 	};
 	static bool ReadInfo(const char iText[], int iLength, TTextInfo& oInfo);
@@ -122,6 +137,7 @@ private:
 	void EncodeHeader();
 	void UpdatePlayed();
 	void AddPlayed(const TRecordedNote& iNote, bool iAsPlayed);
+	int BakeNotes(int iFrom, int iTo, const TQuantisation& iQuantisation);
 
 	TRecordedNote fNotes[kMaxNotes];
 	int fNoteCount = 0;
@@ -133,4 +149,5 @@ private:
 	TRecordedNote fPlayed[kMaxNotes];
 	int fPlayedCount = 0;
 	int fTakeFrom = -1;
+	int fBaked = 0;
 };
