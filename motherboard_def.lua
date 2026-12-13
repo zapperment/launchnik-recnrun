@@ -216,7 +216,9 @@ end
 
 -- The display shows the selected pattern from strings of its own, which the
 -- realtime code writes: the parts of its notes and of its controllers, as in
--- the strings above, and its length in ticks as digits (docs/adr/0003).
+-- the strings above, and its length in ticks as digits, followed, while a
+-- take goes on, by "/" and the index of the take's first note, whose notes it
+-- shows as they were played (docs/adr/0003).
 -- The controllers of a 16-bar pattern take up to eight parts (docs/adr/0004).
 for part = 1, PART_COUNT do
 	realtime_properties["display_notes_" .. part] = jbox.string{

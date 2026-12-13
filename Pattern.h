@@ -15,7 +15,8 @@ struct TRecordedNote {
 // A pattern as the realtime code holds it: its notes in the order they were
 // recorded, as they were played, its quantisation, and the same as text,
 // which is how the pattern is kept. It also holds its notes as they are
-// played back, quantised (see docs/adr/0005).
+// played back, quantised (see docs/adr/0005), except those of the take
+// going on.
 //
 // The text is empty for a pattern without notes. Otherwise it is the format
 // version "3", the pattern's length in bars as one character, its
@@ -77,6 +78,23 @@ public:
 	// iLength. A note that starts at or after iLength stays as it is.
 	static TRecordedNote PlayedNote(const TRecordedNote& iNote, const TQuantisation& iQuantisation, TJBox_Int32 iLength, TJBox_Int32 iBarLength);
 
+	// The notes from the iFirst-th on that the quantisation plays from iFrom
+	// up to iTo but that were played (and recorded) before iFrom or from iTo
+	// on, so that it moved them in, as they are played, into oNotes, which
+	// must have room for kMaxNotes; returns how many. Two of the same pitch
+	// moved onto the same place are one, as in Played().
+	int MovedInto(int iFirst, TJBox_Int32 iFrom, TJBox_Int32 iTo, TRecordedNote oNotes[]) const;
+
+	// A take: from BeginTake() until EndTake(), the notes added are played
+	// as they were played, unquantised, while the others are played as the
+	// quantisation puts them (launchnik-recnrun#33). Clearing or loading the
+	// pattern meanwhile starts the take afresh with the notes it then holds.
+	// EndTake() returns the index of the take's first note, or -1 if no take
+	// was going on; TakeFrom() says the same while it goes on.
+	void BeginTake();
+	int EndTake();
+	int TakeFrom() const { return fTakeFrom; }
+
 	bool IsFull() const { return fNoteCount >= kMaxNotes; }
 	int NoteCount() const { return fNoteCount; }
 	const TRecordedNote& Note(int iIndex) const { return fNotes[iIndex]; }
@@ -103,7 +121,7 @@ private:
 	void Encode();
 	void EncodeHeader();
 	void UpdatePlayed();
-	void AddPlayed(const TRecordedNote& iNote);
+	void AddPlayed(const TRecordedNote& iNote, bool iAsPlayed);
 
 	TRecordedNote fNotes[kMaxNotes];
 	int fNoteCount = 0;
@@ -114,4 +132,5 @@ private:
 	TJBox_Int32 fBarLength = 4 * 15360;
 	TRecordedNote fPlayed[kMaxNotes];
 	int fPlayedCount = 0;
+	int fTakeFrom = -1;
 };

@@ -48,18 +48,21 @@ TQuantisation ReadQuantisation(const char iNotes[], int iLength) {
 }
 
 // Calls iVisit for each note of a text that can be read, where it is played
-// in a pattern iPatternLength ticks long, as its quantisation puts it.
+// in a pattern iPatternLength ticks long: as its quantisation puts it, those
+// of a take going on, from the iTakeFrom-th on, as they were played.
 template <typename TVisit>
-void ForEachNote(const char iNotes[], int iLength, int iPatternLength, TVisit iVisit) {
+void ForEachNote(const char iNotes[], int iLength, int iPatternLength, int iTakeFrom, TVisit iVisit) {
 	CPattern::TTextInfo info;
 	if (!CPattern::ReadInfo(iNotes, iLength, info)) {
 		return;
 	}
 	const TJBox_Int32 barLength = iPatternLength / info.fBars;
-	for (int at = info.fFirstNoteAt; at + CPattern::kNoteTextLength <= iLength; at += CPattern::kNoteTextLength) {
+	int index = 0;
+	for (int at = info.fFirstNoteAt; at + CPattern::kNoteTextLength <= iLength; at += CPattern::kNoteTextLength, ++index) {
 		TRecordedNote note;
 		if (CPattern::ReadNote(iNotes + at, info, note)) {
-			iVisit(CPattern::PlayedNote(note, info.fQuantisation, iPatternLength, barLength));
+			const bool asPlayed = iTakeFrom >= 0 && index >= iTakeFrom;
+			iVisit(CPattern::PlayedNote(note, asPlayed ? TQuantisation() : info.fQuantisation, iPatternLength, barLength));
 		}
 	}
 }
@@ -225,7 +228,7 @@ CDisplay::TRows CDisplay::NoteRows(int iLowest, int iHighest, float iTop, float 
 }
 
 void CDisplay::Paint(const char iNotes[], int iNotesLength, const char iControllers[], int iControllersLength,
-	int iLength, const TArea& iArea, IPainter& ioPainter) {
+	int iLength, const TArea& iArea, IPainter& ioPainter, int iTakeFrom) {
 	if (iLength <= 0) {
 		return;
 	}
@@ -233,7 +236,7 @@ void CDisplay::Paint(const char iNotes[], int iNotesLength, const char iControll
 	bool shown[kLaneCount] = {};
 	int lowest = 128;
 	int highest = -1;
-	ForEachNote(iNotes, iNotesLength, iLength, [&](const TRecordedNote& iNote) {
+	ForEachNote(iNotes, iNotesLength, iLength, iTakeFrom, [&](const TRecordedNote& iNote) {
 		if (iNote.fStart >= iLength) {
 			return;
 		}
@@ -273,7 +276,7 @@ void CDisplay::Paint(const char iNotes[], int iNotesLength, const char iControll
 		const TLane& velocityLane = lanes[kVelocityLane];
 		const TRows rows = NoteRows(lowest, highest, notesLane.fTop, notesLane.fBottom);
 		const float velocityHeight = velocityLane.fBottom - velocityLane.fTop;
-		ForEachNote(iNotes, iNotesLength, iLength, [&](const TRecordedNote& iNote) {
+		ForEachNote(iNotes, iNotesLength, iLength, iTakeFrom, [&](const TRecordedNote& iNote) {
 			if (iNote.fStart >= iLength) {
 				return;
 			}

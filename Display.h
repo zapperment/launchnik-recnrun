@@ -82,6 +82,8 @@ public:
 	// Paints a pattern iLength ticks long from its notes' text and its
 	// controllers' text; empty texts paint nothing. Notes that start at or
 	// after iLength are left out, and those that run past it are cut off.
+	// Notes of a take going on, from the iTakeFrom-th on, are painted where
+	// they were played; -1 for none.
 	static void Paint(const char iNotes[], int iNotesLength, const char iControllers[], int iControllersLength,
-		int iLength, const TArea& iArea, IPainter& ioPainter);
+		int iLength, const TArea& iArea, IPainter& ioPainter, int iTakeFrom = -1);
 };
