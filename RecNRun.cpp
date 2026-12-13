@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstring>
 
 #include "RecNRun.h"
@@ -460,11 +461,9 @@ void CRecNRun::Render() {
 	HandleRecordMessage();
 	const int pattern = SelectedPattern();
 	UpdateTake(pattern);
-	// Recording into an empty pattern gives it its length and quantisation.
+	// Recording into an empty pattern gives it its length.
 	if (fRunning && IsRecOn() && pattern >= 0 && IsEmpty(pattern)) {
 		SetPatternBars(pattern, fRecBars);
-		fPatterns[pattern].SetQuantisation(fRecQuantisation);
-		fControllers.SetQuantisation(pattern, fRecQuantisation);
 	}
 	fLength = pattern >= 0 ? PatternLength(pattern) : 0;
 
@@ -484,6 +483,13 @@ void CRecNRun::Render() {
 	}
 	if (!IsRecording()) {
 		FinishRecordings();
+	}
+	// A take's notes play as they were played, and a pattern empty when it
+	// began gets its quantisation, only once the take ends, however it ends,
+	// with the notes let go of then.
+	EndTakes(pattern);
+	if (fRunning && IsRecOn() && pattern >= 0 && IsEmpty(pattern) && fRecQuantisation.IsOn()) {
+		fTakeQuantisation.Begin(pattern, fRecQuantisation);
 	}
 
 	// The pattern plays in step with the song position. Started with RUN
@@ -592,6 +598,10 @@ void CRecNRun::QuantisePattern(int iPattern, int iSelected) {
 		return;
 	}
 	const TQuantisation quantisation = TQuantisation::FromMessageValue(fLiveInput.QuantisationValue());
+	// A pattern still waiting for the end of its take gets it then.
+	if (fTakeQuantisation.Replace(iPattern, quantisation)) {
+		return;
+	}
 	if (quantisation == fPatterns[iPattern].Quantisation()) {
 		return;
 	}
@@ -603,6 +613,63 @@ void CRecNRun::QuantisePattern(int iPattern, int iSelected) {
 	fPatterns[iPattern].SetQuantisation(quantisation);
 	AfterReplacing(iPattern);
 	fSteps.ForgetIfUnchanged(StateOf(iPattern));
+}
+
+// Recording goes into the selected pattern, iSelected, or nowhere. Once a
+// take ends, its notes are played as the quantisation puts them, and a
+// pattern that was empty when it began gets the quantisation it waited for
+// (CTakeQuantisation), as part of the take: undoing the take empties it
+// again. Nothing recorded, it stays empty. A take into the pattern recording
+// now goes into begins.
+void CRecNRun::EndTakes(int iSelected) {
+	const int into = fRunning && IsRecOn() && iSelected >= 0 ? iSelected : -1;
+	TQuantisation quantisation;
+	const int waiting = fTakeQuantisation.End(into, quantisation);
+	if (waiting >= 0 && !IsEmpty(waiting) && quantisation != fPatterns[waiting].Quantisation()) {
+		fPatterns[waiting].SetQuantisation(quantisation);
+		AfterReplacing(waiting);
+	}
+	if (into == fNotesTakeInto) {
+		return;
+	}
+	const int ended = fNotesTakeInto;
+	fNotesTakeInto = into;
+	if (into >= 0) {
+		fPatterns[into].BeginTake();
+	}
+	if (ended < 0) {
+		return;
+	}
+	const int first = fPatterns[ended].EndTake();
+	if (first >= 0 && first < fPatterns[ended].NoteCount() && fRunning && ended == iSelected && fLength > 0) {
+		CatchUpMovedNotes(ended, first);
+	}
+}
+
+// Launchnik's stop can come a batch or so after the switch point, so that the
+// pattern plays on a little past it: notes of the take from the iFirst-th on
+// that the quantisation has just moved onto that stretch, such as one played a hair early that now starts on the
+// first beat, start at once rather than a pass later. Notes recorded on the
+// stretch itself were heard as they were played.
+void CRecNRun::CatchUpMovedNotes(int iPattern, int iFirst) {
+	const TJBox_Float64 from = PatternPosition(0.0);
+	const TJBox_Int32 bar = BarLength();
+	if (from < 0.0 || bar <= 0) {
+		return;
+	}
+	const TJBox_Int32 to = static_cast<TJBox_Int32>(std::ceil(from));
+	const TJBox_Int32 since = to % bar;
+	if (since == 0 || since > CEarlyNotes::kWindow) {
+		return;
+	}
+	const int count = fPatterns[iPattern].MovedInto(iFirst, to - since, to, fMovedNotes);
+	for (int i = 0; i < count; ++i) {
+		const TRecordedNote& note = fMovedNotes[i];
+		const TJBox_Float64 left = note.fStart + note.fLength - from;
+		if (left > 0.0) {
+			fSounding.StartPatternNote(note.fNoteNumber, note.fVelocity, 0, fElapsed + left);
+		}
+	}
 }
 
 CSteps::TState CRecNRun::StateOf(int iPattern) const {
@@ -987,6 +1054,13 @@ void CRecNRun::PublishDisplay() {
 	if (pattern >= 0) {
 		const TJBox_Int32 ticks = PatternLength(pattern);
 		lengthSize = WriteDigits(ticks, length);
+		// Then, while a take goes on, where its notes begin, which the
+		// display shows as they were played.
+		const int takeFrom = fPatterns[pattern].TakeFrom();
+		if (takeFrom >= 0 && takeFrom < fPatterns[pattern].NoteCount()) {
+			length[lengthSize++] = '/';
+			lengthSize += WriteDigits(takeFrom, length + lengthSize);
+		}
 		const TJBox_Float64 tempo = JBox_LoadMOMPropertyAsNumber(fTransport, kJBox_TransportTempo);
 		if (tempo > 0.0) {
 			const TJBox_Float64 micros = static_cast<TJBox_Float64>(ticks) / (tempo / 60.0 * kPPQPerCrotchet) * 1e6;

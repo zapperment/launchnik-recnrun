@@ -182,6 +182,28 @@ void TestNotesArePaintedWhereTheirQuantisationPlaysThem() {
 	CHECK(recorder.HasRect(300.0f + 2389.0f / 2.0f, lanes[1].fTop, 305.0f + 2389.0f / 2.0f, lanes[1].fBottom));
 }
 
+void TestATakesNotesArePaintedWhereTheyWerePlayed() {
+	CPattern pattern;
+	pattern.Add(Note(kLength / 2 + 100, kLength / 4, 60, 127));
+	TQuantisation quarters;
+	quarters.fGrid = TQuantisation::kGridQuarter;
+	pattern.SetQuantisation(quarters);
+	bool shown[CDisplay::kLaneCount] = {};
+	shown[CDisplay::kNotesLane] = true;
+	shown[CDisplay::kVelocityLane] = true;
+	CDisplay::TLane lanes[CDisplay::kLaneCount];
+	CDisplay::Arrange(shown, 0.0f, 1383.0f, lanes);
+	// The take begins with the first note: not where its quantisation puts it.
+	CRecorder take;
+	CDisplay::Paint(pattern.Text(), pattern.TextLength(), "", 0, kLength, kArea, take, 0);
+	CHECK(take.fRectCount > 0);
+	CHECK(!take.HasRect(300.0f + 2389.0f / 2.0f, lanes[1].fTop, 305.0f + 2389.0f / 2.0f, lanes[1].fBottom));
+	// A take beginning after it leaves it quantised.
+	CRecorder after;
+	CDisplay::Paint(pattern.Text(), pattern.TextLength(), "", 0, kLength, kArea, after, 1);
+	CHECK(after.HasRect(300.0f + 2389.0f / 2.0f, lanes[1].fTop, 305.0f + 2389.0f / 2.0f, lanes[1].fBottom));
+}
+
 void TestNotesBeyondThePatternAreLeftOut() {
 	CPattern pattern;
 	pattern.Add(Note(kLength, 100, 60, 100));
@@ -348,6 +370,7 @@ int main() {
 	TestAnEmptyPatternPaintsNothing();
 	TestNotesPaintAPianoRollAndVelocityBars();
 	TestNotesArePaintedWhereTheirQuantisationPlaysThem();
+	TestATakesNotesArePaintedWhereTheyWerePlayed();
 	TestNotesBeyondThePatternAreLeftOut();
 	TestControllersPaintGraphsAndBlocks();
 	TestASwitchStaysOnUntilItGoesOff();

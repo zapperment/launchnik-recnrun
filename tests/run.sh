@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds and runs the tests of what can be tested without Reason: recording
 # and playing back controllers, reading the live inputs, which notes sound,
-# which pattern is selected, which early notes are nudged, which steps UNDO takes back, quantisation, what the display shows, and where it draws the playhead. PolyCV.h needs the SDK's JukeboxTypes.h.
+# which pattern is selected, which early notes are nudged, which steps UNDO takes back, quantisation and when a take gets it, what the display shows, and where it draws the playhead. PolyCV.h needs the SDK's JukeboxTypes.h.
 set -e
 cd "$(dirname "$0")"
 mkdir -p build
@@ -14,6 +14,7 @@ clang++ -std=c++17 -Wall -Wextra -I../../../API -o build/PatternTest PatternTest
 clang++ -std=c++17 -Wall -Wextra -I../../../API -o build/DisplayTest DisplayTest.cpp ../Display.cpp ../Pattern.cpp ../Controllers.cpp ../Quantisation.cpp
 clang++ -std=c++17 -Wall -Wextra -I../../../API -o build/StepsTest StepsTest.cpp ../Steps.cpp
 clang++ -std=c++17 -Wall -Wextra -o build/PlayheadTest PlayheadTest.cpp ../Playhead.cpp
+clang++ -std=c++17 -Wall -Wextra -I../../../API -o build/TakeQuantisationTest TakeQuantisationTest.cpp ../TakeQuantisation.cpp ../Quantisation.cpp
 ./build/ControllersTest
 ./build/LiveInputTest
 ./build/SoundingNotesTest
@@ -23,3 +24,4 @@ clang++ -std=c++17 -Wall -Wextra -o build/PlayheadTest PlayheadTest.cpp ../Playh
 ./build/DisplayTest
 ./build/PlayheadTest
 ./build/StepsTest
+./build/TakeQuantisationTest

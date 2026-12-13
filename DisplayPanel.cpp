@@ -120,7 +120,7 @@ int LoadParts(const char iPrefix[], int iCount, char oText[]) {
 	return length;
 }
 
-// A number written as digits: the pattern's length in ticks or how long it
+// A number written as digits: how long the pattern
 // lasts in microseconds, or 0 without a selected pattern.
 long long LoadDigits(const TJBox_Value& iValue) {
 	char digits[17];
@@ -137,6 +137,33 @@ long long LoadDigits(const TJBox_Value& iValue) {
 		number = number * 10 + (digits[i] - '0');
 	}
 	return number;
+}
+
+// The pattern's length in ticks, and, after a "/", where the notes of a take
+// going on begin, into oTakeFrom; 0 and -1 if they cannot be read.
+long long LoadLength(const TJBox_Value& iValue, int& oTakeFrom) {
+	char digits[17];
+	TJBox_UInt32 size = JBox_GetStringLength(iValue);
+	if (size > 16) {
+		size = 16;
+	}
+	JBox_GetSubstring(iValue, 0, size, digits);
+	long long numbers[2] = { 0, -1 };
+	int which = 0;
+	for (TJBox_UInt32 i = 0; i < size; ++i) {
+		if (digits[i] == '/' && which == 0) {
+			which = 1;
+			numbers[1] = 0;
+			continue;
+		}
+		if (digits[i] < '0' || digits[i] > '9' || numbers[which] > 100000000000000LL) {
+			oTakeFrom = -1;
+			return 0;
+		}
+		numbers[which] = numbers[which] * 10 + (digits[i] - '0');
+	}
+	oTakeFrom = numbers[1] >= 0 && numbers[1] <= CPattern::kMaxNotes ? static_cast<int>(numbers[1]) : -1;
+	return numbers[0];
 }
 
 } // namespace
@@ -158,7 +185,9 @@ void DrawDisplay(const TJBox_DisplayArgs& iArgs) {
 		kContentLeft, kContentTop, kContentRight, kContentBottom, kContentLeft + kLabelWidth + kLabelGap,
 	};
 	CPainter painter;
-	CDisplay::Paint(notes, notesLength, controllers, controllersLength, static_cast<int>(LoadDigits(iArgs.fParams[kParam_Length])), area, painter);
+	int takeFrom = -1;
+	const int length = static_cast<int>(LoadLength(iArgs.fParams[kParam_Length], takeFrom));
+	CDisplay::Paint(notes, notesLength, controllers, controllersLength, length, area, painter, takeFrom);
 }
 
 bool IsPlayheadMoving(const TJBox_DisplayArgs& iArgs) {

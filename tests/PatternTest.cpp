@@ -83,6 +83,99 @@ void TestANoteJustBeforeTheEndIsPlayedAtTheStart() {
 	CHECK(IsNote(pattern.Played(1), 0, 3000, 62, 90));
 }
 
+void TestNotesMovedIntoAStretchAreFound() {
+	CPattern pattern;
+	TRecordedNote moved[CPattern::kMaxNotes];
+	// Played a hair before the end, now on the first beat.
+	pattern.Add(Note(kLength - 100, 3000, 60, 90));
+	// Played on the stretch itself: heard as it was played.
+	pattern.Add(Note(200, 1000, 62, 90));
+	// Played before the stretch, now after it.
+	pattern.Add(Note(kSemiquaver - 1000, 1000, 64, 90));
+	// The same pitch moved onto the same place twice is one note.
+	pattern.Add(Note(kLength - 50, 4000, 60, 100));
+	// Unquantised, nothing moves.
+	CHECK(pattern.MovedInto(0, 0, 300, moved) == 0);
+	pattern.SetQuantisation(kSixteenths);
+	CHECK(pattern.MovedInto(0, 0, 300, moved) == 1);
+	CHECK(IsNote(moved[0], 0, 4000, 60, 100));
+	CHECK(pattern.MovedInto(0, kSemiquaver, kSemiquaver + 1, moved) == 1);
+	CHECK(IsNote(moved[0], kSemiquaver, 1000, 64, 90));
+	CHECK(pattern.MovedInto(0, kSemiquaver * 2, kSemiquaver * 3, moved) == 0);
+}
+
+void TestOnlyNotesFromTheFirstGivenAreFoundMoved() {
+	CPattern pattern;
+	TRecordedNote moved[CPattern::kMaxNotes];
+	pattern.Add(Note(kLength - 100, 3000, 60, 90));
+	pattern.Add(Note(kLength - 200, 3000, 62, 90));
+	pattern.SetQuantisation(kSixteenths);
+	CHECK(pattern.MovedInto(1, 0, 300, moved) == 1);
+	CHECK(IsNote(moved[0], 0, 3000, 62, 90));
+	CHECK(pattern.MovedInto(2, 0, 300, moved) == 0);
+}
+
+void TestATakesNotesArePlayedAsPlayedUntilItEnds() {
+	CPattern pattern;
+	pattern.Add(Note(kSemiquaver - 100, 1000, 60, 90));
+	pattern.SetQuantisation(kSixteenths);
+	CHECK(pattern.TakeFrom() == -1);
+	pattern.BeginTake();
+	CHECK(pattern.TakeFrom() == 1);
+	pattern.Add(Note(kSemiquaver * 3 - 200, 1000, 62, 80));
+	// The note from before the take is quantised, the take's is not.
+	CHECK(pattern.PlayedCount() == 2);
+	CHECK(IsNote(pattern.Played(0), kSemiquaver, 1000, 60, 90));
+	CHECK(IsNote(pattern.Played(1), kSemiquaver * 3 - 200, 1000, 62, 80));
+	// A new quantisation changes only what is not the take's.
+	pattern.SetQuantisation(Grid(TQuantisation::kGrid8th));
+	CHECK(IsNote(pattern.Played(0), 0, 1000, 60, 90));
+	CHECK(IsNote(pattern.Played(1), kSemiquaver * 3 - 200, 1000, 62, 80));
+	// The take ends: all are quantised.
+	CHECK(pattern.EndTake() == 1);
+	CHECK(pattern.TakeFrom() == -1);
+	CHECK(IsNote(pattern.Played(1), kSemiquaver * 2, 1000, 62, 80));
+	CHECK(pattern.EndTake() == -1);
+	// The text knows nothing of takes.
+	CPattern copy;
+	copy.Load(pattern.Text(), pattern.TextLength());
+	CHECK(SameText(copy, pattern));
+}
+
+void TestATakesNotesOfTheSamePitchAreNotMerged() {
+	CPattern pattern;
+	pattern.Add(Note(kSemiquaver - 100, 1000, 60, 90));
+	pattern.SetQuantisation(kSixteenths);
+	pattern.BeginTake();
+	pattern.Add(Note(kSemiquaver + 100, 1000, 60, 100));
+	CHECK(pattern.PlayedCount() == 2);
+	pattern.EndTake();
+	CHECK(pattern.PlayedCount() == 1);
+	CHECK(IsNote(pattern.Played(0), kSemiquaver, 1000, 60, 100));
+}
+
+void TestClearingOrLoadingDuringATakeStartsItAfresh() {
+	CPattern pattern;
+	pattern.Add(Note(kSemiquaver - 100, 1000, 60, 90));
+	pattern.SetQuantisation(kSixteenths);
+	CPattern before;
+	before.Load(pattern.Text(), pattern.TextLength());
+	pattern.BeginTake();
+	pattern.Add(Note(kSemiquaver * 3 - 200, 1000, 62, 80));
+	// Undone: what it held before is quantised, the take starts again.
+	pattern.Load(before.Text(), before.TextLength());
+	CHECK(pattern.TakeFrom() == 1);
+	CHECK(IsNote(pattern.Played(0), kSemiquaver, 1000, 60, 90));
+	pattern.Clear();
+	CHECK(pattern.TakeFrom() == 0);
+	pattern.Add(Note(kSemiquaver * 3 - 200, 1000, 62, 80));
+	CHECK(IsNote(pattern.Played(0), kSemiquaver * 3 - 200, 1000, 62, 80));
+	CHECK(pattern.EndTake() == 0);
+	// Loading without a take starts none.
+	pattern.Load(before.Text(), before.TextLength());
+	CHECK(pattern.TakeFrom() == -1);
+}
+
 void TestANoteThatNowRunsPastTheEndIsCutOff() {
 	CPattern pattern;
 	pattern.Add(Note(kLength - kSemiquaver - 1000, kSemiquaver + 900, 60, 90));
@@ -344,6 +437,11 @@ int main() {
 	TestTurningQuantisationOffPlaysTheNotesAsRecorded();
 	TestANoteExactlyHalfwayIsPlayedLater();
 	TestANoteJustBeforeTheEndIsPlayedAtTheStart();
+	TestNotesMovedIntoAStretchAreFound();
+	TestOnlyNotesFromTheFirstGivenAreFoundMoved();
+	TestATakesNotesArePlayedAsPlayedUntilItEnds();
+	TestATakesNotesOfTheSamePitchAreNotMerged();
+	TestClearingOrLoadingDuringATakeStartsItAfresh();
 	TestANoteThatNowRunsPastTheEndIsCutOff();
 	TestNotesOfTheSamePitchOnTheSameSemiquaverAreOne();
 	TestNotesAddedAfterwardsArePlayedQuantised();

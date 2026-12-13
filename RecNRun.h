@@ -8,6 +8,7 @@
 #include "EarlyNotes.h"
 #include "SoundingNotes.h"
 #include "Steps.h"
+#include "TakeQuantisation.h"
 
 // Launchnik Rec'n'Run, a Player that records notes into eight patterns and
 // plays them back; vocabulary follows CONTEXT.md.
@@ -103,6 +104,8 @@ private:
 	void CopyPattern(int iSource, int iDestination, int iSelected);
 	void ClearPattern(int iPattern, int iSelected);
 	void QuantisePattern(int iPattern, int iSelected);
+	void EndTakes(int iSelected);
+	void CatchUpMovedNotes(int iPattern, int iFirst);
 	// What copying onto a pattern and clearing it have in common: before,
 	// ending what it sounds and restarting what is recorded into it; after,
 	// working out what of it is kept.
@@ -177,10 +180,14 @@ private:
 	// The length an empty pattern takes when recording starts into it: four
 	// bars after a click on REC, Launchnik's after its record message.
 	int fRecBars = CPattern::kDefaultBars;
-	// The quantisation an empty pattern takes when recording starts into it:
-	// off after a click on REC, the last quantisation message's after
-	// Launchnik's record message.
+	// The quantisation an empty pattern takes when the take recorded into it
+	// ends: off after a click on REC, the last quantisation message's after
+	// Launchnik's record message; and the pattern waiting for it.
 	TQuantisation fRecQuantisation;
+	CTakeQuantisation fTakeQuantisation;
+	// The pattern whose take (CPattern::BeginTake()) goes on, or -1.
+	int fNotesTakeInto = -1;
+	TRecordedNote fMovedNotes[CPattern::kMaxNotes];
 	// Whether Launchnik's record message started recording in this batch.
 	bool fRecordStarting = false;
 	bool fTransportPlaying = false;

@@ -113,6 +113,9 @@ void CPattern::SetBars(int iBars) {
 }
 
 void CPattern::Clear() {
+	if (fTakeFrom >= 0) {
+		fTakeFrom = 0;
+	}
 	fNoteCount = 0;
 	fTextLength = 0;
 	fText[0] = 0;
@@ -149,18 +152,51 @@ TRecordedNote CPattern::PlayedNote(const TRecordedNote& iNote, const TQuantisati
 	return note;
 }
 
+int CPattern::MovedInto(int iFirst, TJBox_Int32 iFrom, TJBox_Int32 iTo, TRecordedNote oNotes[]) const {
+	int count = 0;
+	for (int i = iFirst < 0 ? 0 : iFirst; i < fNoteCount; ++i) {
+		const TRecordedNote& recorded = fNotes[i];
+		if (recorded.fStart >= iFrom && recorded.fStart < iTo) {
+			continue;
+		}
+		const TRecordedNote note = PlayedNote(recorded, fQuantisation, Length(), fBarLength);
+		if (note.fStart < iFrom || note.fStart >= iTo) {
+			continue;
+		}
+		bool merged = false;
+		for (int j = 0; j < count; ++j) {
+			TRecordedNote& other = oNotes[j];
+			if (other.fNoteNumber == note.fNoteNumber && other.fStart == note.fStart) {
+				if (note.fVelocity > other.fVelocity) {
+					other.fVelocity = note.fVelocity;
+				}
+				if (note.fLength > other.fLength) {
+					other.fLength = note.fLength;
+				}
+				merged = true;
+				break;
+			}
+		}
+		if (!merged) {
+			oNotes[count++] = note;
+		}
+	}
+	return count;
+}
+
 void CPattern::UpdatePlayed() {
 	fPlayedCount = 0;
 	for (int i = 0; i < fNoteCount; ++i) {
-		AddPlayed(fNotes[i]);
+		AddPlayed(fNotes[i], fTakeFrom >= 0 && i >= fTakeFrom);
 	}
 }
 
-void CPattern::AddPlayed(const TRecordedNote& iNote) {
-	const TRecordedNote note = PlayedNote(iNote, fQuantisation, Length(), fBarLength);
+void CPattern::AddPlayed(const TRecordedNote& iNote, bool iAsPlayed) {
+	const TQuantisation quantisation = iAsPlayed ? TQuantisation() : fQuantisation;
+	const TRecordedNote note = PlayedNote(iNote, quantisation, Length(), fBarLength);
 	// While quantised, a note of the same pitch that starts at the same place
 	// already takes this one in.
-	if (fQuantisation.IsOn()) {
+	if (quantisation.IsOn()) {
 		for (int i = 0; i < fPlayedCount; ++i) {
 			TRecordedNote& other = fPlayed[i];
 			if (other.fNoteNumber == note.fNoteNumber && other.fStart == note.fStart) {
@@ -179,19 +215,37 @@ void CPattern::AddPlayed(const TRecordedNote& iNote) {
 }
 
 void CPattern::Load(const char iText[], int iLength) {
+	// The loaded notes are none of the take's.
+	const bool taking = fTakeFrom >= 0;
+	fTakeFrom = -1;
 	Clear();
 	TTextInfo info;
-	if (!ReadInfo(iText, iLength, info)) {
-		return;
-	}
-	fBars = info.fBars;
-	fQuantisation = info.fQuantisation;
-	for (int at = info.fFirstNoteAt; at + kNoteTextLength <= iLength; at += kNoteTextLength) {
-		TRecordedNote note;
-		if (DecodeNote(iText + at, info.fVersion, note)) {
-			Add(note);
+	if (ReadInfo(iText, iLength, info)) {
+		fBars = info.fBars;
+		fQuantisation = info.fQuantisation;
+		for (int at = info.fFirstNoteAt; at + kNoteTextLength <= iLength; at += kNoteTextLength) {
+			TRecordedNote note;
+			if (DecodeNote(iText + at, info.fVersion, note)) {
+				Add(note);
+			}
 		}
 	}
+	if (taking) {
+		fTakeFrom = fNoteCount;
+	}
+}
+
+void CPattern::BeginTake() {
+	fTakeFrom = fNoteCount;
+}
+
+int CPattern::EndTake() {
+	const int from = fTakeFrom;
+	fTakeFrom = -1;
+	if (from >= 0 && from < fNoteCount) {
+		UpdatePlayed();
+	}
+	return from;
 }
 
 bool CPattern::Add(const TRecordedNote& iNote) {
@@ -201,7 +255,7 @@ bool CPattern::Add(const TRecordedNote& iNote) {
 	}
 	fNotes[fNoteCount] = iNote;
 	++fNoteCount;
-	AddPlayed(iNote);
+	AddPlayed(iNote, fTakeFrom >= 0);
 	if (fTextLength == 0) {
 		EncodeHeader();
 	}
