@@ -5,3 +5,4 @@ Intermediate-llvm/
 Output/
 *.plist
 tests/build/
+.claude/

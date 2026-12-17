@@ -5,7 +5,7 @@
 set -e
 
 cd "$(dirname "$0")/.."
-"$HOME/JukeboxSDK/RE2DRender/RE2DRender" "$PWD/GUI2D" "$PWD/GUI"
+"${RE2DRENDER:-$HOME/JukeboxSDK/RE2DRender/RE2DRender}" "$PWD/GUI2D" "$PWD/GUI"
 python3 build45.py local45 Testing
 rm -rf "$HOME/Library/Caches/Reason Recon/GraphicsCache"
 echo "Done. Restart Recon and insert Launchnik Rec'n'Run again."
