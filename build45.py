@@ -9,8 +9,10 @@ SOURCE_FILES = [
 INCLUDE_DIRS = [
 	]
 
-# Path to the Jukebox SDK directory. A relative or an absolute path is allowed
-JUKEBOX_SDK_DIR = "../.."
+# Path to the Jukebox SDK directory. A relative or an absolute path is allowed.
+# Set the JUKEBOX_SDK_DIR environment variable to build outside SDK/Examples.
+import os
+JUKEBOX_SDK_DIR = os.environ.get("JUKEBOX_SDK_DIR", "../..")
 
 # Other compiler flags - please avoid any flag which affects the output for your universal45 builds
 OTHER_COMPILER_FLAGS = "-Wall"

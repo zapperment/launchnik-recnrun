@@ -88,6 +88,21 @@ Nobody's timing is perfect. With REC on, a note you strike up to a demisemiquave
 python3 build45.py local45 Testing
 ```
 
+### Building on Windows
+
+Open a command prompt with the Visual Studio build tools set up, then tell the build where the Jukebox SDK is:
+
+```bat
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+set JUKEBOX_SDK_DIR=C:\path\to\JukeboxSDK\SDK
+set LINK=/FORCE:MULTIPLE
+python build45.py local45 Testing
+```
+
+`JUKEBOX_SDK_DIR` is needed whenever this directory is not inside the SDK's `Examples` folder. `LINK=/FORCE:MULTIPLE` works around a clash over `frexp` between the SDK and Windows UCRT 10.0.26100 and newer. The build installs to `%APPDATA%\Propellerhead Software\RackExtensions_Dev`.
+
+To render the graphics with `tools/preview.sh`, set `RE2DRENDER` to the path of `RE2DRender.exe`.
+
 Recording and playing back controllers, reading the live inputs, which notes sound, which steps UNDO takes back, and what the display shows can be tested without Reason:
 
 ```bash
