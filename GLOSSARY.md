@@ -23,7 +23,7 @@ Records the notes and **controllers** the device receives into the **selected pa
 _Avoid_: Arm, record mode
 
 **Record message**:
-What Launchnik sends on its control output to the **live inputs** for clip recording: **armed** when the user has picked the clip to record into, record at the **switch point** at which recording starts, and stop at the one at which it ends, or when it is called off. Record switches **REC** on and plays the **selected pattern** from the place the song position matches, **running** the device if it was paused or not running; the **length message** comes just before it; stop switches off only what Launchnik switched on, so REC switched on with a click stays on, and **RUN** goes on. Unplugging the control input is a stop.
+What Launchnik sends on its control output to the **live inputs** for clip recording: **armed** when the user has picked the clip to record into, record at the **switch point** at which recording starts, and stop at the one at which it ends, or when it is called off. A record that follows another without a stop, when one **take** follows another at once, starts a new take, without a gap. Record switches **REC** on and plays the **selected pattern** from the place the song position matches, **running** the device if it was paused or not running; the **length message** comes just before it; stop switches off only what Launchnik switched on, so REC switched on with a click stays on, and **RUN** goes on. Unplugging the control input is a stop.
 _Avoid_: Record command, record CV, trigger
 
 **Length message**:
@@ -111,7 +111,7 @@ The button beside **RUN** that shows whether anything recorded is not yet **kept
 _Avoid_: Save, commit
 
 **Take**:
-What one recording records into one **pattern**, notes and **controllers**: from the moment recording starts into the pattern until it stops, because **REC** goes off, Launchnik's **record message** says stop, the transport stops or another pattern is selected, in which case recording carries on as a new take there. All the passes of an overdub round the pattern are one take. A take is a **step** until it is **kept**.
+What one recording records into one **pattern**, notes and **controllers**: from the moment recording starts into the pattern until it stops, because **REC** goes off, Launchnik's **record message** says stop, the transport stops or another pattern is selected, in which case recording carries on as a new take there. Launchnik's record message sent again without a stop also ends a take and starts the next one into the same pattern; a note still held then belongs to the new one. Otherwise all the passes of an overdub round the pattern are one take. A take is a **step** until it is **kept**.
 _Avoid_: Recording (that is what REC does), pass, overdub
 
 **Step**:

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds and runs the tests of what can be tested without Reason: recording
 # and playing back controllers, reading the live inputs, which notes sound,
-# which pattern is selected, which early notes are nudged, which steps UNDO takes back, quantisation and when a take gets it, what the display shows, and where it draws the playhead. PolyCV.h needs the SDK's JukeboxTypes.h.
+# which pattern is selected, which early notes are nudged, which steps UNDO takes back, quantisation and when a take gets it, when one take follows another, what the display shows, and where it draws the playhead. PolyCV.h needs the SDK's JukeboxTypes.h.
 set -e
 cd "$(dirname "$0")"
 mkdir -p build
@@ -15,6 +15,7 @@ clang++ -std=c++17 -Wall -Wextra -I../../../API -o build/DisplayTest DisplayTest
 clang++ -std=c++17 -Wall -Wextra -I../../../API -o build/StepsTest StepsTest.cpp ../Steps.cpp
 clang++ -std=c++17 -Wall -Wextra -o build/PlayheadTest PlayheadTest.cpp ../Playhead.cpp
 clang++ -std=c++17 -Wall -Wextra -I../../../API -o build/TakeQuantisationTest TakeQuantisationTest.cpp ../TakeQuantisation.cpp ../Quantisation.cpp
+clang++ -std=c++17 -Wall -Wextra -o build/NextTakeTest NextTakeTest.cpp
 ./build/ControllersTest
 ./build/LiveInputTest
 ./build/SoundingNotesTest
@@ -25,3 +26,4 @@ clang++ -std=c++17 -Wall -Wextra -I../../../API -o build/TakeQuantisationTest Ta
 ./build/PlayheadTest
 ./build/StepsTest
 ./build/TakeQuantisationTest
+./build/NextTakeTest

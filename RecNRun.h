@@ -9,6 +9,7 @@
 #include "SoundingNotes.h"
 #include "Steps.h"
 #include "TakeQuantisation.h"
+#include "NextTake.h"
 
 // Launchnik Rec'n'Run, a Player that records notes into eight patterns and
 // plays them back; vocabulary follows CONTEXT.md.
@@ -105,7 +106,7 @@ private:
 	void ClearPattern(int iPattern, int iSelected);
 	void QuantisePattern(int iPattern, int iSelected);
 	void BakePattern(int iPattern);
-	void EndTakes(int iSelected);
+	void EndTakes(int iSelected, bool iNewTake);
 	void CatchUpMovedNotes(int iPattern, int iFirst);
 	// What copying onto a pattern and clearing it have in common: before,
 	// ending what it sounds and restarting what is recorded into it; after,
@@ -205,6 +206,11 @@ private:
 	// is no click (see motherboard_def.lua).
 	CSteps fSteps;
 	int fTakeInto = -1;
+	// Whether a take began in this batch, and whether Launchnik's record
+	// message, sent again without a stop, starts one in it.
+	bool fTakeBegan = false;
+	bool fNextTakeStarts = false;
+	CNextTake fNextTake;
 	int fUndoClicks = 0;
 	bool fUndoClicked = false;
 
