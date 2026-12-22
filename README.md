@@ -2,6 +2,22 @@
 
 Companion Player device for [Launchnik](https://github.com/zapperment/launchnik) rack extension
 
+## Getting started
+
+Launchnik Rec'n'Run is a companion Player for Launchnik. It records what you play into eight patterns, each 1, 2, 4, 8 or 16 bars long, and plays them back in step with the song. A two-bar pattern always starts on bars 1, 3, 5 and so on, wherever you launch it. Rec'n'Run has no sequencer track and no pattern lane. Launchnik controls it entirely: Launchnik chooses which pattern plays, starts and stops recording, and copies, clears and quantises patterns. You can do all of this from the Launchnik panel or from a Launchpad assigned to Launchnik.
+
+To set it up, put Rec'n'Run on top of an instrument and pick a Launchnik track for it. Then make three connections:
+
+- Connect the track's three **live outputs** (gate, note and control) to the **live inputs** on Rec'n'Run's back panel.
+- Connect the track's output A to Rec'n'Run's **Pattern Select** input.
+- Connect the **controller outputs** you need, such as pitch bend and mod wheel, to the instrument's CV inputs. A Player can only send notes to its instrument; controllers have to go through cables.
+
+Next, put output A's switch in its top position, **Rec'n'Run mode**. Each launch button of the track then plays the pattern of its row: row 1 plays pattern 1, row 2 plays pattern 2, and so on. Finally, make the track **live**. Whatever you play on the keyboard then reaches the instrument through Rec'n'Run.
+
+To record a clip, press RECORD on Launchnik and pick a launch button on the live track. On a Launchpad Pro, press Record and pick a pad. Recording starts at the next switch point and stops at the one after that, and the clip plays on. An empty pattern takes the length of Launchnik's switch interval, so one take fills it exactly once. Launchnik only records while that interval is a bar or longer. Recording into the clip again overdubs it.
+
+Whatever you record, and every Launchnik change to a pattern, stays unsaved until you click **KEEP**. KEEP flashes while anything is unsaved: click it before you save the song, or those takes are lost. Until then you can take a change back with **UNDO** on Rec'n'Run, or by double-clicking CLEAR on Launchnik. Once you have recorded a few clips, use Launchnik's quantise, duplicate and clear modes to tighten, copy and erase the patterns behind them.
+
 ## Patterns in step with the song
 
 Rec'n'Run holds eight patterns, each 1, 2, 4, 8 or 16 bars long. A pattern always plays in step with the song: its first bar falls on bar 1 and again each time its length has gone by, so a two-bar pattern starts on bars 1, 3, 5 and so on, and a four-bar one on bars 1, 5, 9. However it starts, by the transport, a pattern button, the Pattern Select input or Launchnik's recording, it plays from the place in it that the song position matches; started with RUN while the transport is stopped, it plays from its first bar.
