@@ -458,6 +458,8 @@ void CRecNRun::Render() {
 		each.SetBarLength(barLength);
 	}
 	UpdateSelection();
+	fTakeBegan = false;
+	fNextTakeStarts = false;
 	HandleRecordMessage();
 	const int pattern = SelectedPattern();
 	UpdateTake(pattern);
@@ -487,7 +489,13 @@ void CRecNRun::Render() {
 	// A take's notes play as they were played, and a pattern empty when it
 	// began gets its quantisation, only once the take ends, however it ends,
 	// with the notes let go of then.
-	EndTakes(pattern);
+	EndTakes(pattern, fNextTakeStarts);
+	// The take that follows another into the same pattern begins once the one
+	// before has ended, with the quantisation that brought it.
+	if (fNextTakeStarts) {
+		fTakeInto = -1;
+		UpdateTake(pattern);
+	}
 	if (fRunning && IsRecOn() && pattern >= 0 && IsEmpty(pattern) && fRecQuantisation.IsOn()) {
 		fTakeQuantisation.Begin(pattern, fRecQuantisation);
 	}
@@ -516,6 +524,7 @@ void CRecNRun::Render() {
 	}
 	fUndoClicked = false;
 	UpdateTake(pattern);
+	fNextTake.Advance(fTakeInto, fTakeBegan);
 
 	// The controllers come before the notes, so that a key let go of as the
 	// pedal comes down is held. A bypassed player holds nothing.
@@ -641,27 +650,28 @@ void CRecNRun::BakePattern(int iPattern) {
 // pattern that was empty when it began gets the quantisation it waited for
 // (CTakeQuantisation), as part of the take: undoing the take empties it
 // again. Nothing recorded, it stays empty. A take into the pattern recording
-// now goes into begins.
-void CRecNRun::EndTakes(int iSelected) {
+// now goes into begins; with iNewTake also if the take before went into the
+// same pattern, which has then ended.
+void CRecNRun::EndTakes(int iSelected, bool iNewTake) {
 	const int into = fRunning && IsRecOn() && iSelected >= 0 ? iSelected : -1;
 	TQuantisation quantisation;
-	const int waiting = fTakeQuantisation.End(into, quantisation);
+	const int waiting = fTakeQuantisation.End(iNewTake ? -1 : into, quantisation);
 	if (waiting >= 0 && !IsEmpty(waiting) && quantisation != fPatterns[waiting].Quantisation()) {
 		fPatterns[waiting].SetQuantisation(quantisation);
 		AfterReplacing(waiting);
 	}
-	if (into == fNotesTakeInto) {
+	if (into == fNotesTakeInto && !iNewTake) {
 		return;
 	}
 	const int ended = fNotesTakeInto;
 	fNotesTakeInto = into;
+	const int first = ended >= 0 ? fPatterns[ended].EndTake() : -1;
 	if (into >= 0) {
 		fPatterns[into].BeginTake();
 	}
 	if (ended < 0) {
 		return;
 	}
-	const int first = fPatterns[ended].EndTake();
 	if (first >= 0 && first < fPatterns[ended].NoteCount() && fRunning && ended == iSelected && fLength > 0) {
 		CatchUpMovedNotes(ended, first);
 	}
@@ -708,6 +718,7 @@ void CRecNRun::UpdateTake(int iSelected) {
 	fTakeInto = into;
 	if (into >= 0) {
 		fSteps.BeginTake(into, StateOf(into));
+		fTakeBegan = true;
 	}
 }
 
@@ -1207,7 +1218,9 @@ bool CRecNRun::IsRecording() const {
 // Launchnik's record message, ignored while the device is off or bypassed.
 // Record runs the device if it is not, and gives an empty pattern the length
 // of the last length message; notes struck while armed are nudged onto the
-// moment recording starts. Stop switches off only what Launchnik switched on.
+// moment recording starts. Record again without a stop starts a new take,
+// unless one into another pattern has just begun (CNextTake). Stop switches
+// off only what Launchnik switched on.
 void CRecNRun::HandleRecordMessage() {
 	if (fRecordMessage == CLiveInput::kNoRecordMessage || !CanRun()) {
 		return;
@@ -1220,6 +1233,7 @@ void CRecNRun::HandleRecordMessage() {
 			fLaunchnikRec = kLaunchnikRecArmed;
 			break;
 		case CLiveInput::kRecord:
+			fNextTakeStarts = fRunning && fLaunchnikRec == kLaunchnikRecOn && fNextTake.Starts(SelectedPattern());
 			fLaunchnikRec = kLaunchnikRecOn;
 			fRunning = true;
 			fRecBars = fLiveInput.RecordBars();
